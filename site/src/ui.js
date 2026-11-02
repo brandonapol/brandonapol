@@ -12,6 +12,54 @@ function el(tag, props = {}, ...children) {
 }
 export { el };
 
+// The loading overlay from index.html. Track promises; when they settle (or
+// after `timeout`, so one slow asset can't trap anyone) it fades away.
+export class Loading {
+  constructor(root, { timeout = 10_000 } = {}) {
+    this.root = root;
+    this.bar = root.querySelector('.bar i');
+    this.label = root.querySelector('span');
+    this.total = 0;
+    this.done = 0;
+    this.pending = [];
+    this.timeout = timeout;
+  }
+
+  track(promise) {
+    this.total++;
+    const settled = Promise.resolve(promise).then(
+      () => {},
+      () => {},
+    ).then(() => {
+      this.done++;
+      this.render();
+    });
+    this.pending.push(settled);
+    this.render();
+    return promise;
+  }
+
+  render() {
+    // The script itself is the first ~30%.
+    const k = this.total ? this.done / this.total : 0;
+    this.bar.style.transform = `scaleX(${(0.3 + 0.7 * k).toFixed(3)})`;
+  }
+
+  // Resolves once the overlay starts fading.
+  finish() {
+    const timer = new Promise((resolve) => setTimeout(resolve, this.timeout));
+    return Promise.race([Promise.all(this.pending), timer]).then(() => {
+      this.bar.style.transform = 'scaleX(1)';
+      this.root.classList.add('done');
+      setTimeout(() => (this.root.hidden = true), 500);
+    });
+  }
+
+  fail() {
+    this.root.hidden = true;
+  }
+}
+
 export class Tooltip {
   constructor(root) {
     this.root = root;

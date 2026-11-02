@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Card, Quest } from '../src/ui.js';
+import { Card, Loading, Quest } from '../src/ui.js';
 
 beforeEach(() => {
   document.body.replaceChildren();
@@ -74,5 +74,43 @@ describe('Quest', () => {
     root.querySelector('.quest-toggle').click();
     const items = [...root.querySelectorAll('li')].map((li) => li.textContent);
     expect(items).toEqual(['Alpha', '???']);
+  });
+});
+
+describe('Loading', () => {
+  const overlay = () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<span></span><div class="bar"><i></i></div>';
+    return root;
+  };
+
+  it('fills the bar as tracked work settles, then fades out', async () => {
+    vi.useFakeTimers();
+    const root = overlay();
+    const loading = new Loading(root);
+    let finishA;
+    loading.track(new Promise((r) => (finishA = r)));
+    loading.track(Promise.reject(new Error('a photo 404s')).catch(() => {}));
+    loading.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.classList.contains('done')).toBe(false);
+    expect(root.querySelector('i').style.transform).toBe('scaleX(0.650)');
+    finishA();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.classList.contains('done')).toBe(true);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(root.hidden).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it('gives up waiting after the timeout', async () => {
+    vi.useFakeTimers();
+    const root = overlay();
+    const loading = new Loading(root, { timeout: 1000 });
+    loading.track(new Promise(() => {}));
+    loading.finish();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(root.classList.contains('done')).toBe(true);
+    vi.useRealTimers();
   });
 });

@@ -13,9 +13,46 @@
     <meta property="og:image" content="https://www.brandonapol.dev/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0714'/%3E%3Crect x='6' y='8' width='20' height='13' rx='2' fill='%23a78bfa'/%3E%3Crect x='14' y='21' width='4' height='4' fill='%23a78bfa'/%3E%3C/svg%3E" />
+    <style>
+      /* Inline so it paints before the script and stylesheet arrive. */
+      #loading {
+        position: fixed; inset: 0; z-index: 7;
+        display: grid; place-items: center;
+        background: radial-gradient(ellipse at 50% 40%, #1d1236, #0b0714 70%);
+        color: #e9e4f5;
+        font: 13px ui-monospace, 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
+        transition: opacity 0.5s ease;
+      }
+      #loading.done { opacity: 0; pointer-events: none; }
+      #loading[hidden] { display: none; }
+      #loading .box { display: grid; gap: 10px; width: min(280px, 70vw); text-align: center; }
+      #loading strong { font-size: 15px; letter-spacing: 0.04em; }
+      #loading span { color: #a69cc2; }
+      #loading .bar { position: relative; height: 4px; overflow: hidden; border-radius: 2px; background: #2f2948; }
+      #loading .bar i {
+        position: absolute; inset: 0; transform-origin: left; transform: scaleX(0.08);
+        background: #a78bfa; transition: transform 0.3s ease;
+      }
+      /* Shimmer on the compositor, so it keeps moving while the room builds. */
+      #loading .bar::after {
+        content: ''; position: absolute; inset: 0; width: 40%;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+        animation: shimmer 1.1s linear infinite;
+      }
+      @keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) { #loading .bar::after { animation: none; } }
+    </style>
   </head>
   <body>
     <a id="skip" href="./resume.html">Skip to résumé →</a>
+
+    <div id="loading" role="status" aria-live="polite">
+      <div class="box">
+        <strong>Brandon Apol</strong>
+        <span>Unlocking the office…</span>
+        <div class="bar"><i></i></div>
+      </div>
+    </div>
 
     <canvas id="scene" aria-label="A 3D model of Brandon's office. Drag to look around and click objects to open them."></canvas>
 

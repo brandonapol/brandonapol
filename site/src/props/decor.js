@@ -323,18 +323,21 @@ export function buildPosters(scene) {
   // Photo wall, right of the window.
   const frames = new THREE.Group();
   const loader = new THREE.TextureLoader();
+  const loads = [];
   copy.photos.gallery.forEach((photo, i) => {
     const [u, v, w] = photo.at;
     const placeholder = tex.photoPlaceholder(i);
     const f = framed(placeholder, w, w * (photo.h / photo.w), i % 2 ? 0xe8e4dc : 0x1a1612);
-    loader.load(`${import.meta.env.BASE_URL}${photo.src}`, (t) => {
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
-      // Read the material at load time: stations clone materials for hover tint.
-      const picture = f.children[1].material;
-      picture.map = t;
-      picture.needsUpdate = true;
-    });
+    loads.push(
+      loader.loadAsync(`${import.meta.env.BASE_URL}${photo.src}`).then((t) => {
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        // Read the material at load time: stations clone materials for hover tint.
+        const picture = f.children[1].material;
+        picture.map = t;
+        picture.needsUpdate = true;
+      }),
+    );
     f.position.set(u, v, 0);
     f.rotation.z = ((i * 7) % 5 - 2) * 0.012; // hung by eye
     frames.add(f);
@@ -355,7 +358,7 @@ export function buildPosters(scene) {
   land.rotation.z = 0.02;
   south.add(land);
 
-  return { poster, frames };
+  return { poster, frames, loads };
 }
 
 export function buildLightSwitch() {

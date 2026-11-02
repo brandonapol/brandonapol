@@ -4,7 +4,7 @@ import { HALF } from './util.js';
 import { stations as copy, finale } from './content.js';
 import { LookControls } from './controls.js';
 import { Stations, focusFrom } from './stations.js';
-import { Tooltip, Card, Quest, el } from './ui.js';
+import { Tooltip, Card, Quest, Loading, el } from './ui.js';
 import { Terminal } from './terminal.js';
 import { Lighting } from './lighting.js';
 import { sound, playParadiddle } from './audio.js';
@@ -17,12 +17,14 @@ import { buildLavaLamp } from './props/lavalamp.js';
 import { buildTopoMap } from './props/topo.js';
 
 const canvas = document.querySelector('#scene');
+const loading = new Loading(document.querySelector('#loading'));
 
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 } catch {
   document.querySelector('#nowebgl').hidden = false;
+  loading.fail();
   throw new Error('WebGL unavailable');
 }
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -234,6 +236,11 @@ renderSound();
 // --- Loop.
 
 topo.ready.then(() => (renderer.shadowMap.needsUpdate = true));
+loading.track(topo.ready);
+for (const load of posters.loads) loading.track(load.catch((err) => console.warn('photo:', err)));
+let firstFrame;
+loading.track(new Promise((resolve) => (firstFrame = resolve)));
+loading.finish();
 
 const timer = new THREE.Timer();
 renderer.setAnimationLoop((time) => {
@@ -249,6 +256,7 @@ renderer.setAnimationLoop((time) => {
   if (spinning) shelves.records.platter.rotation.y -= dt * 3.49; // 33⅓ rpm
   shelves.records.arm.rotation.y += ((spinning ? 0.62 : 0.35) - shelves.records.arm.rotation.y) * Math.min(1, dt * 4);
   renderer.render(scene, camera);
+  firstFrame();
 });
 
 window.addEventListener('resize', () => {

@@ -19,6 +19,13 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', (err) => {
     throw err;
   });
+  // Every visit waits for the loading overlay to clear before interacting.
+  const goto = page.goto.bind(page);
+  page.goto = async (...args) => {
+    const response = await goto(...args);
+    await expect(page.locator('#loading')).toBeHidden();
+    return response;
+  };
 });
 
 test('loads the office with the HUD and a fresh quest', async ({ page }) => {
@@ -27,6 +34,7 @@ test('loads the office with the HUD and a fresh quest', async ({ page }) => {
   await expect(page.locator('#quest')).toContainText('0/14');
   await expect(page.locator('#skip')).toHaveAttribute('href', './resume.html');
   await expect(page.locator('#nowebgl')).toBeHidden();
+  await expect(page.locator('#loading')).toBeHidden();
 });
 
 test('dragging looks around', async ({ page }) => {
