@@ -462,3 +462,49 @@ export function recordSleeves() {
     }
   });
 }
+
+// Ski topsheet, tail at the bottom, tip at the top. Bold enough to read as
+// skis from across the room.
+export function skiTopsheet() {
+  return canvasTexture(128, 1024, (g, w, h) => {
+    const bg = g.createLinearGradient(0, h, 0, 0);
+    bg.addColorStop(0, '#0e3b4a');
+    bg.addColorStop(0.55, '#13667a');
+    bg.addColorStop(1, '#f2a33a');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    // Chevrons climbing toward the tip.
+    g.strokeStyle = 'rgba(255,255,255,0.85)';
+    g.lineWidth = 7;
+    for (let y = 120; y < 420; y += 46) {
+      g.beginPath();
+      g.moveTo(10, y + 26);
+      g.lineTo(w / 2, y);
+      g.lineTo(w - 10, y + 26);
+      g.stroke();
+    }
+    // Mountain line under the binding.
+    g.fillStyle = 'rgba(255,255,255,0.9)';
+    g.beginPath();
+    g.moveTo(0, 700);
+    g.lineTo(30, 640);
+    g.lineTo(52, 668);
+    g.lineTo(84, 600);
+    g.lineTo(w, 690);
+    g.lineTo(w, 712);
+    g.lineTo(0, 722);
+    g.fill();
+    // Brand name along the ski, near the tail.
+    g.save();
+    g.translate(w / 2 + 14, h - 40);
+    g.rotate(-Math.PI / 2);
+    g.fillStyle = '#ffffff';
+    g.font = '900 44px Impact, "Arial Black", sans-serif';
+    g.fillText('CHUGACH', 0, 0);
+    g.restore();
+    // Edges.
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.fillRect(0, 0, 4, h);
+    g.fillRect(w - 4, 0, 4, h);
+  });
+}

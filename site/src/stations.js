@@ -53,10 +53,13 @@ export class Stations extends EventTarget {
       if (!o.isMesh) return;
       this.byMesh.set(o, station);
       // Clone so hover tint doesn't leak into shared materials.
-      if (o.material.emissive) {
-        o.material = o.material.clone();
-        station.materials.push({ material: o.material, base: o.material.emissive.clone(), intensity: o.material.emissiveIntensity });
-      }
+      const clone = (m) => {
+        if (!m.emissive) return m;
+        const c = m.clone();
+        station.materials.push({ material: c, base: c.emissive.clone(), intensity: c.emissiveIntensity });
+        return c;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(clone) : clone(o.material);
     });
     this.list.push(station);
     return station;
