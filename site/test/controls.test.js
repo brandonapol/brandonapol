@@ -103,6 +103,56 @@ describe('Stations', () => {
     expect(stations.active).toBeNull();
   });
 
+  describe('hover', () => {
+    let stations;
+    let tooltip;
+    let target;
+    beforeEach(() => {
+      window.innerWidth = 800;
+      window.innerHeight = 800;
+      const scene = new THREE.Scene();
+      target = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial());
+      target.position.set(0, 1.5, -2);
+      scene.add(target);
+      scene.updateMatrixWorld();
+      camera.updateMatrixWorld();
+      tooltip = { show: vi.fn(), hide: vi.fn() };
+      stations = new Stations({ scene, camera, controls, canvas: dom, tooltip });
+      stations.add({ id: 'box', name: 'Box', object: target, open: vi.fn() });
+      stations.update();
+      pointer('pointermove', 400, 400);
+    });
+    const tinted = () => target.material.emissive.getHex() !== 0;
+
+    it('highlights what the mouse is over', () => {
+      expect(stations.hovered?.id).toBe('box');
+      expect(tinted()).toBe(true);
+    });
+
+    it('clears when the mouse leaves the canvas', () => {
+      pointer('pointerleave', 400, 400);
+      expect(stations.hovered).toBeNull();
+      expect(tinted()).toBe(false);
+      expect(tooltip.hide).toHaveBeenCalled();
+    });
+
+    it('clears when the view turns away under a still mouse', () => {
+      controls.yaw = 1.2;
+      controls.applyLook();
+      camera.updateMatrixWorld();
+      stations.update();
+      expect(stations.hovered).toBeNull();
+      expect(tinted()).toBe(false);
+    });
+
+    it('clears when a drag starts', () => {
+      pointer('pointerdown', 400, 400);
+      pointer('pointermove', 460, 400);
+      expect(stations.hovered).toBeNull();
+      pointer('pointerup', 460, 400);
+    });
+  });
+
   it('places focus poses along a direction from the target', () => {
     const { position, target } = focusFrom([1, 2, 3], [0, 0, 2], 0.5);
     expect(target.toArray()).toEqual([1, 2, 3]);

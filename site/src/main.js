@@ -243,6 +243,7 @@ renderer.setAnimationLoop((time) => {
   const t = timer.getElapsed();
   // Flights keep their real duration even when frames are slow.
   controls.update(Math.min(raw, 0.25));
+  stations.update();
   lighting.update(dt);
   lava.update(t);
   if (spinning) shelves.records.platter.rotation.y -= dt * 3.49; // 33⅓ rpm

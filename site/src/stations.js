@@ -25,9 +25,24 @@ export class Stations extends EventTarget {
     this.active = null;
     this.raycaster = new THREE.Raycaster();
     this.ndc = new THREE.Vector2();
+    // Last known mouse position, so hover can follow the view as it turns
+    // under a still cursor. Null when the mouse is off the canvas.
+    this.mouse = null;
+    this.lastView = { quaternion: new THREE.Quaternion(), fov: 0 };
+    this.stale = false;
 
     controls.addEventListener('hover', (e) => {
-      if (e.pointerType === 'mouse') this.setHovered(this.pick(e.clientX, e.clientY), e);
+      if (e.pointerType !== 'mouse') return;
+      this.mouse = { clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse' };
+      this.repick();
+    });
+    controls.addEventListener('leave', () => {
+      this.mouse = null;
+      this.setHovered(null);
+    });
+    controls.addEventListener('dragstart', () => {
+      this.setHovered(null);
+      this.stale = true;
     });
     controls.addEventListener('tap', (e) => this.onTap(e));
   }
@@ -57,6 +72,22 @@ export class Stations extends EventTarget {
     // Hit-test the whole scene so walls and furniture occlude stations behind them.
     const hit = this.raycaster.intersectObject(this.scene, true).find((h) => h.object.visible && !h.object.userData.noHit);
     return hit ? (this.byMesh.get(hit.object) ?? null) : null;
+  }
+
+  repick() {
+    this.lastView.quaternion.copy(this.camera.quaternion);
+    this.lastView.fov = this.camera.fov;
+    this.stale = false;
+    const m = this.mouse;
+    this.setHovered(m ? this.pick(m.clientX, m.clientY) : null, m);
+  }
+
+  // Per frame: if the view moved under a still mouse (inertia, keys, a flight
+  // landing), hit-test again so the highlight doesn't stick to the old object.
+  update() {
+    if (!this.mouse || this.controls.pointers.size > 0) return;
+    const moved = !this.camera.quaternion.equals(this.lastView.quaternion) || this.camera.fov !== this.lastView.fov;
+    if (moved || this.stale) this.repick();
   }
 
   setHovered(station, point) {

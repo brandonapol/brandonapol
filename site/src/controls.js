@@ -31,13 +31,20 @@ export class LookControls extends EventTarget {
     dom.addEventListener('pointermove', (e) => this.onMove(e));
     dom.addEventListener('pointerup', (e) => this.onUp(e));
     dom.addEventListener('pointercancel', (e) => this.pointers.delete(e.pointerId));
+    // The mouse left the canvas (onto a UI panel or out of the window).
+    dom.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') this.dispatchEvent(new Event('leave'));
+    });
     dom.addEventListener('wheel', (e) => this.onWheel(e), { passive: true });
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
       this.keys.add(e.key);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.dispatchEvent(new Event('leave'));
+    });
   }
 
   onDown(e) {
@@ -56,7 +63,10 @@ export class LookControls extends EventTarget {
     const dy = e.clientY - p.y;
     p.x = e.clientX;
     p.y = e.clientY;
-    if (Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > CLICK_SLOP) p.moved = true;
+    if (!p.moved && Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > CLICK_SLOP) {
+      p.moved = true;
+      this.dispatchEvent(new Event('dragstart'));
+    }
     if (p.moved && this.mode === 'look' && this.pointers.size === 1) {
       this.yaw += dx * DRAG_SPEED;
       this.pitch += dy * DRAG_SPEED;
