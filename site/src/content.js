@@ -139,11 +139,11 @@ export const stations = {
   },
 
   poster: {
-    name: 'Code Cop poster',
+    name: 'Merge Cop poster',
     hint: 'skill issue',
     kicker: 'Photo wall',
-    title: 'Code Cop',
-    body: ['Fan art of the one and only Code Cop. Every office needs someone keeping it honest.'],
+    title: 'Merge Cop',
+    body: ['Fan art of the one and only Merge Cop. Every office needs someone keeping main honest.'],
     links: [{ label: 'ThePrimeagen on YouTube ↗', href: 'https://www.youtube.com/@ThePrimeTimeagen' }],
   },
 

@@ -97,7 +97,7 @@ export class Terminal {
         this.onExit();
         return [];
       },
-      sudo: () => [this.text('Nice try. This incident will be reported to the Code Cop.')],
+      sudo: () => [this.text('Nice try. This incident will be reported to the Merge Cop.')],
       vim: () => [this.text('You are already in the best editor: a terminal on a portfolio site. :q to escape (just kidding, type exit).')],
       ':q': () => this.commands.exit(),
     };

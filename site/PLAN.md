@@ -26,7 +26,7 @@ The desk wall is "north" (`-z`).
 | --- | --- | --- |
 | North wall | Standing desk, monitors, laptops | **Computer**: terminal "OS" with résumé, work history, contact |
 | Desk | Split keyboard | Links to [this Primeagen post](https://x.com/ThePrimeagen/status/1952838755288793106) |
-| Wall behind desk | Posters and pictures (replacing the mounted backpacks) | **Photo wall**: accomplishments and photos I'm proud of, plus a cartoon "Code Cop" poster that is obviously Prime |
+| Wall behind desk | Posters and pictures (replacing the mounted backpacks) | **Photo wall**: accomplishments and photos I'm proud of, plus a cartoon "Merge Cop" poster that is obviously Prime |
 | Left of desk | Yeti cooler | Links to [birchwood.lol](https://birchwood.lol), my recipe site |
 | Right of desk | Big Monstera plant (replaces the tent pile) | Decor |
 | Floor | Red/navy patterned rug | Decor |
