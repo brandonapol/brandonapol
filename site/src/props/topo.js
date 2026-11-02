@@ -57,6 +57,15 @@ function route(elev, max) {
   return pins;
 }
 
+// Paper, through green lowland and tan slopes, to snow.
+const STOPS = [
+  [0, [214, 222, 186]],
+  [0.25, [230, 224, 196]],
+  [0.6, [222, 204, 170]],
+  [0.78, [236, 232, 226]],
+  [1, [250, 250, 252]],
+];
+
 function draw(g, elev) {
   const img = g.createImageData(W, H);
   const field = new Float32Array(W * H);
@@ -69,6 +78,7 @@ function draw(g, elev) {
     }
   }
   const light = new THREE.Vector3(-1, -1, 1.6).normalize();
+  const { data } = img;
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
@@ -82,27 +92,20 @@ function draw(g, elev) {
 
       let r, gg, b;
       if (e < 3) {
-        [r, gg, b] = [170, 198, 214]; // Knik Arm
+        r = 170; // Knik Arm
+        gg = 198;
+        b = 214;
       } else {
         const t = Math.min(1, e / 2300);
-        // Paper, through green lowland and tan slopes, to snow.
-        const stops = [
-          [0, [214, 222, 186]],
-          [0.25, [230, 224, 196]],
-          [0.6, [222, 204, 170]],
-          [0.78, [236, 232, 226]],
-          [1, [250, 250, 252]],
-        ];
         let k = 1;
-        while (k < stops.length - 1 && stops[k][0] < t) k++;
-        const [t0, c0] = stops[k - 1];
-        const [t1, c1] = stops[k];
+        while (k < STOPS.length - 1 && STOPS[k][0] < t) k++;
+        const [t0, c0] = STOPS[k - 1];
+        const [t1, c1] = STOPS[k];
         const f = (t - t0) / (t1 - t0);
-        [r, gg, b] = c0.map((c, j) => c + (c1[j] - c) * f);
         const s = 0.72 + shade * 0.38;
-        r *= s;
-        gg *= s;
-        b *= s;
+        r = (c0[0] + (c1[0] - c0[0]) * f) * s;
+        gg = (c0[1] + (c1[1] - c0[1]) * f) * s;
+        b = (c0[2] + (c1[2] - c0[2]) * f) * s;
         // Contours: a line wherever this pixel and a neighbor fall in different bands.
         const band = Math.floor(e / MINOR);
         const right = Math.floor(field[y * W + Math.min(W - 1, x + 1)] / MINOR);
@@ -115,10 +118,10 @@ function draw(g, elev) {
           b = b * (1 - a) + 38 * a;
         }
       }
-      img.data[i * 4] = r;
-      img.data[i * 4 + 1] = gg;
-      img.data[i * 4 + 2] = b;
-      img.data[i * 4 + 3] = 255;
+      data[i * 4] = r;
+      data[i * 4 + 1] = gg;
+      data[i * 4 + 2] = b;
+      data[i * 4 + 3] = 255;
     }
   }
   g.putImageData(img, 0, 0);

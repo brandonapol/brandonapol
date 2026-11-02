@@ -30,20 +30,33 @@ export function periodicNoise(w, h, seed, octaves) {
   for (const [cx, cy, amp] of octaves) {
     total += amp;
     const lattice = Float32Array.from({ length: cx * cy }, r);
-    const at = (i, j) => lattice[((j % cy) + cy) % cy * cx + (((i % cx) + cx) % cx)];
+    // Per column: the two lattice columns it falls between and the eased
+    // weight, so the inner loop is lookups and lerps.
+    const i0 = new Int32Array(w);
+    const i1 = new Int32Array(w);
+    const tx = new Float32Array(w);
+    for (let x = 0; x < w; x++) {
+      const fx = (x / w) * cx;
+      const i = Math.floor(fx);
+      const t = fx - i;
+      i0[x] = i % cx;
+      i1[x] = (i + 1) % cx;
+      tx[x] = t * t * (3 - 2 * t);
+    }
     for (let y = 0; y < h; y++) {
       const fy = (y / h) * cy;
       const j = Math.floor(fy);
       let ty = fy - j;
       ty = ty * ty * (3 - 2 * ty);
+      const row0 = (j % cy) * cx;
+      const row1 = ((j + 1) % cy) * cx;
+      const base = y * w;
       for (let x = 0; x < w; x++) {
-        const fx = (x / w) * cx;
-        const i = Math.floor(fx);
-        let tx = fx - i;
-        tx = tx * tx * (3 - 2 * tx);
-        const a = at(i, j) + (at(i + 1, j) - at(i, j)) * tx;
-        const b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * tx;
-        out[y * w + x] += (a + (b - a) * ty) * amp;
+        const a0 = lattice[row0 + i0[x]];
+        const b0 = lattice[row1 + i0[x]];
+        const a = a0 + (lattice[row0 + i1[x]] - a0) * tx[x];
+        const b = b0 + (lattice[row1 + i1[x]] - b0) * tx[x];
+        out[base + x] += (a + (b - a) * ty) * amp;
       }
     }
   }

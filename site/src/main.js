@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { HALF } from './util.js';
+import { FrameBudget, pixelRatios } from './perf.js';
 import { stations as copy, finale } from './content.js';
 import { LookControls } from './controls.js';
 import { Stations, focusFrom } from './stations.js';
@@ -33,7 +34,14 @@ const gl = renderer.getContext();
 const info = gl.getExtension('WEBGL_debug_renderer_info');
 const gpu = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
 const software = /swiftshader|llvmpipe|softpipe|software/i.test(gpu);
-renderer.setPixelRatio(software ? 0.5 : Math.min(window.devicePixelRatio, 2));
+const budget = new FrameBudget({
+  ratios: pixelRatios(window.devicePixelRatio, software),
+  onChange: (ratio) => {
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  },
+});
+renderer.setPixelRatio(budget.ratio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -248,14 +256,23 @@ let firstFrame;
 loading.track(new Promise((resolve) => (firstFrame = resolve)));
 loading.finish();
 
+// Compile every material's shaders up front, in parallel where the driver
+// supports it (KHR_parallel_shader_compile), instead of stalling the first
+// frame on one synchronous compile after another. Then start the loop.
 const timer = new THREE.Timer();
-renderer.setAnimationLoop((time) => {
+renderer
+  .compileAsync(scene, camera)
+  .catch((err) => console.warn('shader precompile:', err))
+  .then(() => renderer.setAnimationLoop(frame));
+
+function frame(time) {
   timer.update(time);
   const raw = timer.getDelta();
   const dt = Math.min(raw, 0.05);
   const t = timer.getElapsed();
   // Flights and the light fade keep their real duration even when frames are slow.
   const real = Math.min(raw, 0.25);
+  budget.sample(raw);
   controls.update(real);
   stations.update();
   lighting.update(real);
@@ -264,7 +281,7 @@ renderer.setAnimationLoop((time) => {
   shelves.records.arm.rotation.y += ((spinning ? 0.62 : 0.35) - shelves.records.arm.rotation.y) * Math.min(1, dt * 4);
   renderer.render(scene, camera);
   firstFrame();
-});
+}
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -273,7 +290,7 @@ window.addEventListener('resize', () => {
 });
 
 // Handles for the e2e tests (and curious people in devtools).
-window.__office = { THREE, camera, controls, stations, lighting, quest, software };
+window.__office = { THREE, camera, controls, stations, lighting, quest, software, budget };
 
 // For quick manual testing: ?open=<station id>, ?look=<yaw>,<pitch> (radians)
 const params = new URLSearchParams(location.search);
