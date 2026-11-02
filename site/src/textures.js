@@ -1,42 +1,6 @@
 import { canvasTexture, rng } from './util.js';
 import { profile } from './content.js';
 
-export function planks() {
-  const r = rng(7);
-  return canvasTexture(
-    1024,
-    1024,
-    (g, w, h) => {
-      const rows = 14;
-      const rowH = h / rows;
-      for (let i = 0; i < rows; i++) {
-        let x = -r() * 400;
-        while (x < w) {
-          const len = 260 + r() * 420;
-          const shade = 128 + r() * 34;
-          g.fillStyle = `rgb(${shade}, ${shade * 0.6}, ${shade * 0.33})`;
-          g.fillRect(x, i * rowH, len, rowH);
-          // grain
-          g.strokeStyle = 'rgba(60,30,10,0.12)';
-          for (let k = 0; k < 5; k++) {
-            g.beginPath();
-            const y = i * rowH + r() * rowH;
-            g.moveTo(x, y);
-            g.bezierCurveTo(x + len / 3, y + (r() - 0.5) * 8, x + (2 * len) / 3, y + (r() - 0.5) * 8, x + len, y);
-            g.stroke();
-          }
-          g.fillStyle = 'rgba(30,15,5,0.45)';
-          g.fillRect(x, i * rowH, 2, rowH);
-          x += len;
-        }
-        g.fillStyle = 'rgba(30,15,5,0.4)';
-        g.fillRect(0, i * rowH, w, 2);
-      }
-    },
-    { repeat: [2, 2] },
-  );
-}
-
 // Red and navy rug after the one in the living room.
 export function rug() {
   return canvasTexture(512, 768, (g, w, h) => {

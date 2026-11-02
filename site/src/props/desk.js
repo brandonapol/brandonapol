@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import * as surfaces from '../surfaces.js';
 import { HALF, mat, mesh, box, cyl, rod, at, group } from '../util.js';
 import * as tex from '../textures.js';
 
@@ -134,7 +135,7 @@ function buildChair(scene) {
   g.position.set(0.78, 0, -0.78);
   g.rotation.y = Math.PI / 2 + 0.35;
   g.scale.setScalar(0.92);
-  const leather = mat(0x2e2e36, { roughness: 0.35, metalness: 0.1 });
+  const leather = mat(0x2e2e36, { roughness: 0.45, metalness: 0.1, ...surfaces.leather(), bumpScale: 0.08 });
   const chrome = mat(0xb9bcc2, { metalness: 0.9, roughness: 0.25 });
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;

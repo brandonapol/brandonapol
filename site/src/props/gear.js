@@ -2,11 +2,15 @@ import * as THREE from 'three';
 import { mat, mesh, box, cyl, rod, at } from '../util.js';
 import { wallFrame } from './room.js';
 import { skiTopsheet } from '../textures.js';
+import { woodGrain, weave } from '../surfaces.js';
 
 // A wooden pallet stood up flat against the wall, planks running across.
 function pallet(w, h) {
   const g = new THREE.Group();
-  const boards = [mat(0xa58560, { roughness: 0.9 }), mat(0x8d6d48, { roughness: 0.9 }), mat(0x9a7a52, { roughness: 0.9 })];
+  const { map, bumpMap } = woodGrain(9);
+  const across = (t) => Object.assign(t.clone(), { rotation: Math.PI / 2, center: new THREE.Vector2(0.5, 0.5) });
+  const grain = { map: across(map), bumpMap: across(bumpMap), bumpScale: 0.8, roughness: 0.9 };
+  const boards = [mat(0xa58560, grain), mat(0x8d6d48, grain), mat(0x9a7a52, grain)];
   for (const x of [-w / 2 + 0.05, 0, w / 2 - 0.05]) g.add(at(box(0.08, h, 0.07, 0x6e5536, { roughness: 0.9 }), x, h / 2, 0.035));
   const planks = 7;
   const ph = h / planks - 0.035;
@@ -71,10 +75,11 @@ function iceTool(shaftColor) {
 
 export function pack(color, w = 0.32, h = 0.5, d = 0.2) {
   const g = new THREE.Group();
-  const body = box(w, h, d, color, { roughness: 0.85 });
+  const fabric = { roughness: 0.85, ...weave(), bumpScale: 0.5 };
+  const body = box(w, h, d, color, fabric);
   body.position.y = h / 2;
   g.add(body);
-  g.add(at(box(w * 0.8, h * 0.35, 0.06, color, { roughness: 0.85 }), 0, h * 0.35, d / 2 + 0.02));
+  g.add(at(box(w * 0.8, h * 0.35, 0.06, color, fabric), 0, h * 0.35, d / 2 + 0.02));
   g.add(at(box(w * 0.9, 0.08, d, 0x1a1a1a), 0, h + 0.03, 0));
   for (const x of [-w / 3, w / 3]) g.add(at(box(0.03, h * 0.8, 0.01, 0x111111), x, h * 0.5, -d / 2 - 0.005)); // straps
   return g;

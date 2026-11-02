@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ROOM, HALF, mat, mesh, box, at, group } from '../util.js';
 import * as tex from '../textures.js';
+import { drywall, floorPlanks, rugPile } from '../surfaces.js';
 
 // Wall-local frames. In each, +x runs along the wall (as seen from inside),
 // +y is up and +z points into the room.
@@ -73,15 +74,23 @@ function wallMesh(name, material) {
 export function buildRoom(scene) {
   const out = {};
 
-  const floor = mesh(new THREE.PlaneGeometry(ROOM.w + 2, ROOM.d), mat(0xffffff, { map: tex.planks(), roughness: 0.6 }));
+  const planks = floorPlanks();
+  const floor = mesh(new THREE.PlaneGeometry(ROOM.w + 2, ROOM.d), mat(0xffffff, { ...planks, roughness: 1, bumpScale: 0.8 }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.x = 1; // extends under the doorway into the hall
   scene.add(floor);
 
-  const wallMat = mat(0xa58a76, { roughness: 0.95 });
+  const paint = drywall();
+  const wallMat = mat(0xa58a76, { roughness: 0.95, ...paint, bumpScale: 0.15 });
   for (const name of Object.keys(WALLS)) scene.add(wallMesh(name, wallMat));
 
-  const ceiling = mesh(new THREE.PlaneGeometry(ROOM.w, ROOM.d), mat(0xd8d2c8, { roughness: 1 }));
+  const ceiling = mesh(new THREE.PlaneGeometry(ROOM.w, ROOM.d), mat(0xd8d2c8, {
+    roughness: 1,
+    // Plane UVs run 0..1, so tile the paint to the room's size in meters.
+    map: Object.assign(paint.map.clone(), { repeat: new THREE.Vector2(ROOM.w, ROOM.d) }),
+    bumpMap: Object.assign(paint.bumpMap.clone(), { repeat: new THREE.Vector2(ROOM.w, ROOM.d) }),
+    bumpScale: 0.25,
+  }));
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = ROOM.h;
   scene.add(ceiling);
@@ -94,7 +103,7 @@ export function buildRoom(scene) {
   buildCloset(scene);
 
   // Rug in the middle of the floor.
-  const rug = mesh(new THREE.PlaneGeometry(1.5, 2.1), mat(0xffffff, { map: tex.rug(), roughness: 1 }));
+  const rug = mesh(new THREE.PlaneGeometry(1.5, 2.1), mat(0xffffff, { map: tex.rug(), ...rugPile(), bumpScale: 0.6, roughness: 1 }));
   rug.rotation.x = -Math.PI / 2;
   rug.rotation.z = Math.PI / 2;
   rug.position.set(-0.1, 0.004, 0.35);
