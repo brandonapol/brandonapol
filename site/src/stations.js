@@ -88,7 +88,11 @@ export class Stations extends EventTarget {
   // Per frame: if the view moved under a still mouse (inertia, keys, a flight
   // landing), hit-test again so the highlight doesn't stick to the old object.
   update() {
-    if (!this.mouse || this.controls.pointers.size > 0) return;
+    // Hover only shows in look mode; re-check once a flight lands.
+    if (!this.mouse || this.controls.pointers.size > 0 || this.controls.mode !== 'look') {
+      this.stale = true;
+      return;
+    }
     const moved = !this.camera.quaternion.equals(this.lastView.quaternion) || this.camera.fov !== this.lastView.fov;
     if (moved || this.stale) this.repick();
   }

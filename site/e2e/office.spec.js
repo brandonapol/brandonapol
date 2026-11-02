@@ -23,7 +23,8 @@ test.beforeEach(async ({ page }) => {
   const goto = page.goto.bind(page);
   page.goto = async (...args) => {
     const response = await goto(...args);
-    await expect(page.locator('#loading')).toBeHidden();
+    // Generous: CI renders with software WebGL on a shared runner.
+    await expect(page.locator('#loading')).toBeHidden({ timeout: 45_000 });
     return response;
   };
 });

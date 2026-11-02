@@ -27,7 +27,13 @@ try {
   loading.fail();
   throw new Error('WebGL unavailable');
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Software WebGL (no GPU, and CI's headless browser) pays for every pixel on
+// the CPU, so render at lower resolution there and let the browser upscale.
+const gl = renderer.getContext();
+const info = gl.getExtension('WEBGL_debug_renderer_info');
+const gpu = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+const software = /swiftshader|llvmpipe|softpipe|software/i.test(gpu);
+renderer.setPixelRatio(software ? 0.5 : Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -248,10 +254,11 @@ renderer.setAnimationLoop((time) => {
   const raw = timer.getDelta();
   const dt = Math.min(raw, 0.05);
   const t = timer.getElapsed();
-  // Flights keep their real duration even when frames are slow.
-  controls.update(Math.min(raw, 0.25));
+  // Flights and the light fade keep their real duration even when frames are slow.
+  const real = Math.min(raw, 0.25);
+  controls.update(real);
   stations.update();
-  lighting.update(dt);
+  lighting.update(real);
   lava.update(t);
   if (spinning) shelves.records.platter.rotation.y -= dt * 3.49; // 33⅓ rpm
   shelves.records.arm.rotation.y += ((spinning ? 0.62 : 0.35) - shelves.records.arm.rotation.y) * Math.min(1, dt * 4);
@@ -266,7 +273,7 @@ window.addEventListener('resize', () => {
 });
 
 // Handles for the e2e tests (and curious people in devtools).
-window.__office = { THREE, camera, controls, stations, lighting, quest };
+window.__office = { THREE, camera, controls, stations, lighting, quest, software };
 
 // For quick manual testing: ?open=<station id>, ?look=<yaw>,<pitch> (radians)
 const params = new URLSearchParams(location.search);
