@@ -10,8 +10,8 @@ const PRESETS = {
     led: 5.5, fill: 1.2, view: 0x1a2040, ledStrip: 0xa35cff, exposure: 1.0,
   },
   day: {
-    hemiSky: 0xdfe8ff, hemiGround: 0x6a4a30, hemi: 1.3,
-    key: 0xfff0d8, keyIntensity: 3.2,
+    hemiSky: 0xdfe8ff, hemiGround: 0x6a4a30, hemi: 1.1,
+    key: 0xfff0d8, keyIntensity: 4.6,
     led: 0.4, fill: 0.5, view: 0xffffff, ledStrip: 0x6a4a8a, exposure: 1.05,
   },
 };

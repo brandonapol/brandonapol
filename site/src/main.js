@@ -296,6 +296,9 @@ window.__office = { THREE, camera, controls, stations, lighting, quest, software
 const params = new URLSearchParams(location.search);
 const look = params.get('look')?.split(',').map(Number);
 if (look?.length === 2) [controls.yaw, controls.pitch] = look;
-if (params.get('day')) lighting.target = lighting.t = 1;
+if (params.get('day')) {
+  lighting.target = lighting.t = 1;
+  lighting.apply();
+}
 const open = params.get('open');
 if (open && stations.get(open)) setTimeout(() => stations.activate(stations.get(open)), 300);

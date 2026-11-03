@@ -51,7 +51,9 @@ function wallMesh(name, material) {
     hole.closePath();
     shape.holes.push(hole);
   }
-  const m = mesh(new THREE.ShapeGeometry(shape), material);
+  // Walls block the sun: only the window lets it in. They're single planes,
+  // so the material renders both sides into the shadow map (see buildRoom).
+  const m = mesh(new THREE.ShapeGeometry(shape), material, { shadow: true });
   const frame = wallFrame(name);
   frame.add(m);
   // Jambs and trim around each opening so the wall reads as thick.
@@ -59,10 +61,12 @@ function wallMesh(name, material) {
     const w = o.x1 - o.x0;
     const h = o.y1 - o.y0;
     const jamb = mat(0x8f7461, { roughness: 0.95 });
-    frame.add(at(box(0.01, h, DEPTH, jamb), o.x0, o.y0 + h / 2, -DEPTH / 2));
-    frame.add(at(box(0.01, h, DEPTH, jamb), o.x1, o.y0 + h / 2, -DEPTH / 2));
-    frame.add(at(box(w, 0.01, DEPTH, jamb), (o.x0 + o.x1) / 2, o.y1, -DEPTH / 2));
-    if (o.y0 > 0) frame.add(at(box(w, 0.01, DEPTH, jamb), (o.x0 + o.x1) / 2, o.y0, -DEPTH / 2));
+    // Jambs cast too, so the sun patch has the reveal's crisp edges.
+    const cast = { shadow: true };
+    frame.add(at(box(0.01, h, DEPTH, jamb, {}, cast), o.x0, o.y0 + h / 2, -DEPTH / 2));
+    frame.add(at(box(0.01, h, DEPTH, jamb, {}, cast), o.x1, o.y0 + h / 2, -DEPTH / 2));
+    frame.add(at(box(w, 0.01, DEPTH, jamb, {}, cast), (o.x0 + o.x1) / 2, o.y1, -DEPTH / 2));
+    if (o.y0 > 0) frame.add(at(box(w, 0.01, DEPTH, jamb, {}, cast), (o.x0 + o.x1) / 2, o.y0, -DEPTH / 2));
     const t = 0.06;
     frame.add(at(box(t, h + t, 0.02, TRIM), o.x0 - t / 2, o.y0 + h / 2, 0.01));
     frame.add(at(box(t, h + t, 0.02, TRIM), o.x1 + t / 2, o.y0 + h / 2, 0.01));
@@ -81,7 +85,7 @@ export function buildRoom(scene) {
   scene.add(floor);
 
   const paint = drywall();
-  const wallMat = mat(0xa58a76, { roughness: 0.95, ...paint, bumpScale: 0.15 });
+  const wallMat = mat(0xa58a76, { roughness: 0.95, ...paint, bumpScale: 0.15, shadowSide: THREE.DoubleSide });
   for (const name of Object.keys(WALLS)) scene.add(wallMesh(name, wallMat));
 
   const ceiling = mesh(new THREE.PlaneGeometry(ROOM.w, ROOM.d), mat(0xd8d2c8, {
@@ -90,7 +94,8 @@ export function buildRoom(scene) {
     map: Object.assign(paint.map.clone(), { repeat: new THREE.Vector2(ROOM.w, ROOM.d) }),
     bumpMap: Object.assign(paint.bumpMap.clone(), { repeat: new THREE.Vector2(ROOM.w, ROOM.d) }),
     bumpScale: 0.25,
-  }));
+    shadowSide: THREE.DoubleSide,
+  }), { shadow: true });
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = ROOM.h;
   scene.add(ceiling);
@@ -151,13 +156,13 @@ function buildWindow(scene) {
   frame.add(at(mesh(new THREE.PlaneGeometry(w * 2.2, h * 2), view), 0, (o.y0 + o.y1) / 2, -1.2));
 
   const white = mat(0xf1eee8, { roughness: 0.5 });
-  frame.add(at(box(w, 0.04, 0.04, white), 0, (o.y0 + o.y1) / 2, -0.06)); // meeting rail
-  frame.add(at(box(0.04, h, 0.04, white), 0, (o.y0 + o.y1) / 2, -0.07)); // mullion
-  frame.add(at(box(w + 0.16, 0.04, 0.2, white), 0, o.y0 - 0.02, -0.02)); // sill
+  frame.add(at(box(w, 0.04, 0.04, white, {}, { shadow: true }), 0, (o.y0 + o.y1) / 2, -0.06)); // meeting rail
+  frame.add(at(box(0.04, h, 0.04, white, {}, { shadow: true }), 0, (o.y0 + o.y1) / 2, -0.07)); // mullion
+  frame.add(at(box(w + 0.16, 0.04, 0.2, white, {}, { shadow: true }), 0, o.y0 - 0.02, -0.02)); // sill
   // Blinds, mostly raised.
   const slat = mat(0xf4f1ea, { roughness: 0.6 });
-  for (let i = 0; i < 9; i++) frame.add(at(box(w - 0.02, 0.008, 0.035, slat), 0, o.y1 - 0.03 - i * 0.022, -0.03));
-  frame.add(at(box(w, 0.03, 0.05, white), 0, o.y1 - 0.015, -0.03));
+  for (let i = 0; i < 9; i++) frame.add(at(box(w - 0.02, 0.008, 0.035, slat, {}, { shadow: true }), 0, o.y1 - 0.03 - i * 0.022, -0.03));
+  frame.add(at(box(w, 0.03, 0.05, white, {}, { shadow: true }), 0, o.y1 - 0.015, -0.03));
 
   // A few bottles on the sill.
   frame.add(at(box(0.07, 0.2, 0.07, 0x6b3a12, { roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 }), 0.42, o.y0 + 0.1, -0.05));
