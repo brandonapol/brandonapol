@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROOM, HALF, mat, mesh, box, at, group } from '../util.js';
+import { ROOM, HALF, mat, mesh, box, cyl, at, group } from '../util.js';
 import * as tex from '../textures.js';
 import { drywall, rugPile } from '../surfaces.js';
 import { photo, wood } from '../assets.js';
@@ -29,12 +29,82 @@ const OPENINGS = {
   ],
 };
 
-const DEPTH = 0.12; // apparent wall thickness at openings
+const DEPTH = 0.13; // wall thickness at openings
 const TRIM = 0x6b4224;
 
 export const WINDOW = OPENINGS.north[0];
 export const DOOR = OPENINGS.east[1];
 export const CLOSET = OPENINGS.east[0];
+
+// Stained wood trim. Grain runs up the legs and along the heads.
+const trim = {
+  get up() {
+    return (this._up ??= wood(TRIM, { repeat: [1, 3], roughness: 0.5 }));
+  },
+  get along() {
+    return (this._along ??= wood(TRIM, { across: true, repeat: [3, 1], roughness: 0.5 }));
+  },
+};
+
+// Everything that makes an opening read as built: a jamb lining the wall's
+// thickness, casing legs with a back band and an inner bead, a head casing
+// with a cap, plinth blocks under door casings and an apron under a window.
+function casing(frame, o) {
+  const w = o.x1 - o.x0;
+  const h = o.y1 - o.y0;
+  const cx = (o.x0 + o.x1) / 2;
+  const door = o.y0 === 0;
+  const cast = { shadow: true };
+
+  // Jambs cast, so the sun patch has the reveal's crisp edges.
+  const J = 0.014;
+  frame.add(at(box(J, h, DEPTH, trim.up, {}, cast), o.x0 + J / 2, o.y0 + h / 2, -DEPTH / 2));
+  frame.add(at(box(J, h, DEPTH, trim.up, {}, cast), o.x1 - J / 2, o.y0 + h / 2, -DEPTH / 2));
+  frame.add(at(box(w, J, DEPTH, trim.along, {}, cast), cx, o.y1 - J / 2, -DEPTH / 2));
+  if (!door) frame.add(at(box(w, J, DEPTH, trim.along, {}, cast), cx, o.y0 + J / 2, -DEPTH / 2));
+  if (door) {
+    // Door stops down the middle of the jamb.
+    for (const x of [o.x0 + J + 0.006, o.x1 - J - 0.006]) frame.add(at(box(0.012, h - J, 0.035, trim.up), x, (h - J) / 2, -DEPTH / 2));
+    frame.add(at(box(w - 2 * J, 0.012, 0.035, trim.along), cx, o.y1 - J - 0.006, -DEPTH / 2));
+  }
+
+  const W = 0.075; // casing width
+  const T = 0.018; // and thickness
+  const REVEAL = 0.006; // how much jamb edge shows inside the casing
+  for (const s of [-1, 1]) {
+    const inner = (s < 0 ? o.x0 : o.x1) - s * (J - REVEAL);
+    const x = inner + (s * W) / 2;
+    frame.add(at(box(W, h, T, trim.up), x, o.y0 + h / 2, T / 2));
+    frame.add(at(box(0.014, h, T + 0.009, trim.up), inner + s * (W - 0.007), o.y0 + h / 2, (T + 0.009) / 2)); // back band
+    frame.add(at(box(0.009, h, T + 0.005, trim.up), inner + s * 0.0045, o.y0 + h / 2, (T + 0.005) / 2)); // bead
+    if (door) frame.add(at(box(W + 0.012, 0.13, T + 0.012, trim.up), x, 0.065, (T + 0.012) / 2)); // plinth
+  }
+  const headW = w + 2 * (W - J + REVEAL);
+  const headH = 0.095;
+  const headY = o.y1 - J + REVEAL;
+  frame.add(at(box(headW + 0.02, headH, T + 0.004, trim.along), cx, headY + headH / 2, (T + 0.004) / 2));
+  frame.add(at(box(headW + 0.05, 0.016, T + 0.022, trim.along), cx, headY + headH + 0.008, (T + 0.022) / 2)); // cap
+  frame.add(at(box(headW + 0.03, 0.01, T + 0.012, trim.along), cx, headY + 0.005, (T + 0.012) / 2)); // fillet
+  if (!door) frame.add(at(box(headW - 0.02, 0.075, T, trim.along), cx, o.y0 - 0.04 - 0.0375, T / 2)); // apron
+}
+
+// Baseboard with a cap, between two points along a wall.
+function baseboard(frame, x0, x1) {
+  const len = x1 - x0;
+  frame.add(at(box(len, 0.1, 0.014, trim.along), (x0 + x1) / 2, 0.05, 0.007));
+  frame.add(at(box(len, 0.012, 0.02, trim.along), (x0 + x1) / 2, 0.106, 0.01));
+}
+
+// A frame-and-panel door: stiles and rails proud of thinner panels.
+// `rails` are [bottom, top] spans measured up from the foot of the door.
+function panelDoor(w, h, t, material, { rails, stile = 0.105, mullion = 0 }) {
+  const g = new THREE.Group();
+  g.add(box(w - 0.01, h - 0.01, t * 0.5, material));
+  for (const s of [-1, 1]) g.add(at(box(stile, h, t, material, {}, { shadow: true }), (s * (w - stile)) / 2, 0, 0));
+  if (mullion) g.add(box(mullion, h, t, material));
+  for (const [y0, y1] of rails) g.add(at(box(w, y1 - y0, t, material), 0, (y0 + y1) / 2 - h / 2, 0));
+  return g;
+}
 
 function wallMesh(name, material) {
   const shape = new THREE.Shape();
@@ -57,22 +127,7 @@ function wallMesh(name, material) {
   const m = mesh(new THREE.ShapeGeometry(shape), material, { shadow: true });
   const frame = wallFrame(name);
   frame.add(m);
-  // Jambs and trim around each opening so the wall reads as thick.
-  for (const o of OPENINGS[name] ?? []) {
-    const w = o.x1 - o.x0;
-    const h = o.y1 - o.y0;
-    const jamb = mat(0x8f7461, { roughness: 0.95 });
-    // Jambs cast too, so the sun patch has the reveal's crisp edges.
-    const cast = { shadow: true };
-    frame.add(at(box(0.01, h, DEPTH, jamb, {}, cast), o.x0, o.y0 + h / 2, -DEPTH / 2));
-    frame.add(at(box(0.01, h, DEPTH, jamb, {}, cast), o.x1, o.y0 + h / 2, -DEPTH / 2));
-    frame.add(at(box(w, 0.01, DEPTH, jamb, {}, cast), (o.x0 + o.x1) / 2, o.y1, -DEPTH / 2));
-    if (o.y0 > 0) frame.add(at(box(w, 0.01, DEPTH, jamb, {}, cast), (o.x0 + o.x1) / 2, o.y0, -DEPTH / 2));
-    const t = 0.06;
-    frame.add(at(box(t, h + t, 0.02, TRIM), o.x0 - t / 2, o.y0 + h / 2, 0.01));
-    frame.add(at(box(t, h + t, 0.02, TRIM), o.x1 + t / 2, o.y0 + h / 2, 0.01));
-    frame.add(at(box(w + 2 * t, t, 0.02, TRIM), (o.x0 + o.x1) / 2, o.y1 + t / 2, 0.01));
-  }
+  for (const o of OPENINGS[name] ?? []) casing(frame, o);
   return frame;
 }
 
@@ -104,6 +159,18 @@ export function buildRoom(scene) {
 
   // Baseboard heater along the desk wall, like the real one.
   scene.add(at(box(ROOM.w - 0.1, 0.18, 0.07, 0xd9d4cc, { roughness: 0.5 }), 0, 0.09, -HALF + 0.035));
+
+  // Baseboards everywhere but the heater wall, broken at the openings.
+  const gap = 0.075;
+  const south = wallFrame('south');
+  baseboard(south, -HALF, HALF);
+  const westBase = wallFrame('west');
+  baseboard(westBase, -HALF, HALF);
+  const eastBase = wallFrame('east');
+  baseboard(eastBase, -HALF, CLOSET.x0 - gap);
+  baseboard(eastBase, CLOSET.x1 + gap, DOOR.x0 - gap);
+  baseboard(eastBase, DOOR.x1 + gap, HALF);
+  scene.add(south, westBase, eastBase);
 
   out.window = buildWindow(scene);
   out.hall = buildHall(scene);
@@ -161,14 +228,43 @@ function buildWindow(scene) {
   frame.add(at(mesh(view, night), 0, (o.y0 + o.y1) / 2, -1.2));
   frame.add(at(mesh(view, day), 0, (o.y0 + o.y1) / 2, -1.19));
 
+  // Double-hung sashes, set back in the jamb.
   const white = mat(0xf1eee8, { roughness: 0.5 });
-  frame.add(at(box(w, 0.04, 0.04, white, {}, { shadow: true }), 0, (o.y0 + o.y1) / 2, -0.06)); // meeting rail
-  frame.add(at(box(0.04, h, 0.04, white, {}, { shadow: true }), 0, (o.y0 + o.y1) / 2, -0.07)); // mullion
-  frame.add(at(box(w + 0.16, 0.04, 0.2, white, {}, { shadow: true }), 0, o.y0 - 0.02, -0.02)); // sill
-  // Blinds, mostly raised.
-  const slat = mat(0xf4f1ea, { roughness: 0.6 });
-  for (let i = 0; i < 9; i++) frame.add(at(box(w - 0.02, 0.008, 0.035, slat, {}, { shadow: true }), 0, o.y1 - 0.03 - i * 0.022, -0.03));
-  frame.add(at(box(w, 0.03, 0.05, white, {}, { shadow: true }), 0, o.y1 - 0.015, -0.03));
+  const cy = (o.y0 + o.y1) / 2;
+  const cast = { shadow: true };
+  const S = 0.04; // sash rail width
+  for (const x of [o.x0 + S / 2 + 0.01, o.x1 - S / 2 - 0.01]) frame.add(at(box(S, h, 0.035, white, {}, cast), x, cy, -0.095));
+  for (const y of [o.y0 + S / 2 + 0.01, o.y1 - S / 2 - 0.01]) frame.add(at(box(w, S, 0.035, white, {}, cast), 0, y, -0.095));
+  frame.add(at(box(w, 0.045, 0.05, white, {}, cast), 0, cy, -0.09)); // meeting rail
+  frame.add(at(box(0.022, h, 0.025, white, {}, cast), 0, cy, -0.1)); // muntin
+  frame.add(at(box(0.05, 0.012, 0.02, 0xb9a26a, { metalness: 0.7, roughness: 0.35 }), 0, cy + 0.028, -0.07)); // sash lock
+  frame.add(at(box(w + 0.19, 0.035, 0.2, white, {}, cast), 0, o.y0 - 0.0175, -0.02)); // stool
+
+  // Venetian blinds, lowered part way with the slats tilted open.
+  const slat = mat(0xf4f1ea, { roughness: 0.55 });
+  const pitch = 0.021;
+  const count = Math.floor((h * 0.4) / pitch);
+  const top = o.y1 - 0.05;
+  const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(w - 0.045, 0.0012, 0.025), slat, count);
+  const m4 = new THREE.Matrix4();
+  const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0, 0));
+  const one = new THREE.Vector3(1, 1, 1);
+  for (let i = 0; i < count; i++) slats.setMatrixAt(i, m4.compose(new THREE.Vector3(0, top - i * pitch, -0.04), tilt, one));
+  slats.castShadow = true;
+  slats.receiveShadow = true;
+  frame.add(slats);
+  const bottom = top - count * pitch;
+  frame.add(at(box(w - 0.03, 0.03, 0.045, white, {}, cast), 0, o.y1 - 0.029, -0.04)); // headrail
+  frame.add(at(box(w - 0.045, 0.012, 0.026, white, {}, cast), 0, bottom, -0.04)); // bottom rail
+  const cord = mat(0xe6e1d6, { roughness: 0.9 });
+  for (const x of [-w * 0.32, w * 0.32]) {
+    for (const z of [-0.052, -0.028]) frame.add(at(box(0.0016, top - bottom, 0.0016, cord), x, (top + bottom) / 2, z)); // ladders
+  }
+  frame.add(at(box(0.002, 0.55, 0.002, cord), w / 2 - 0.07, o.y1 - 0.045 - 0.275, -0.018)); // lift cord
+  frame.add(at(cyl(0.006, 0.004, 0.025, cord, {}, 8), w / 2 - 0.07, o.y1 - 0.045 - 0.56, -0.018));
+  const wand = cyl(0.0035, 0.0035, 0.42, 0xe9edf0, { roughness: 0.2, transparent: true, opacity: 0.7 }, 8);
+  wand.rotation.z = 0.03;
+  frame.add(at(wand, -w / 2 + 0.07, o.y1 - 0.045 - 0.21, -0.016));
 
   // A few bottles on the sill.
   frame.add(at(box(0.07, 0.2, 0.07, 0x6b3a12, { roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 }), 0.42, o.y0 + 0.1, -0.05));
@@ -193,11 +289,18 @@ function buildHall(scene) {
   scene.add(runner);
 
   // The door, swung open into the hall.
-  const door = box(o.x1 - o.x0 - 0.02, 2.0, 0.04, wood(0xb87a44, { repeat: [1, 2] }));
-  door.position.set(HALF + (o.x1 - o.x0) / 2, 1.0, o.x1 - 0.02);
+  const dw = o.x1 - o.x0 - 0.03;
+  const door = panelDoor(dw, 2.0, 0.04, wood(0xb87a44, { repeat: [1, 2] }), {
+    mullion: 0.09,
+    rails: [[0, 0.22], [0.84, 0.99], [1.56, 1.67], [1.89, 2.0]],
+  });
+  door.position.set(HALF + DEPTH / 2 + dw / 2, 1.0, o.x1 - 0.036);
   scene.add(door);
+  // Hinges on the jamb it hangs from.
+  for (const y of [0.22, 1.0, 1.78]) scene.add(at(box(0.03, 0.09, 0.004, 0xb99a4e, { metalness: 0.8, roughness: 0.35 }), HALF + DEPTH / 2 - 0.02, y, o.x1 - 0.016));
+  scene.add(at(cyl(0.028, 0.028, 0.006, 0xc9a44a, { metalness: 0.8, roughness: 0.3 }, 16), HALF + o.x1 - o.x0 - 0.1, 0.95, o.x1 - 0.036));
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 8), mat(0xc9a44a, { metalness: 0.8, roughness: 0.3 }));
-  knob.position.set(HALF + o.x1 - o.x0 - 0.1, 0.95, o.x1 - 0.06);
+  knob.position.set(HALF + o.x1 - o.x0 - 0.1, 0.95, o.x1 - 0.085);
   scene.add(knob);
 
   const light = new THREE.PointLight(0xffc98a, 1.4, 3, 1.6);
@@ -219,10 +322,18 @@ function buildCloset(scene) {
   const door = wood(0xc4854a, { repeat: [1, 2], roughness: 0.55 });
   const pull = mat(0x3a2414);
   const half = w / 2;
-  scene.add(at(box(0.03, o.y1 - 0.02, half + 0.03, door), HALF - 0.02, o.y1 / 2, o.x0 + half / 2));
-  scene.add(at(box(0.03, o.y1 - 0.02, half + 0.03, door), HALF - 0.05, o.y1 / 2, o.x1 - half / 2));
-  scene.add(at(box(0.005, 0.12, 0.03, pull), HALF - 0.036, 1.0, o.x0 + 0.06));
-  scene.add(at(box(0.005, 0.12, 0.03, pull), HALF - 0.066, 1.0, o.x1 - 0.06));
+  const dh = o.y1 - 0.03;
+  const leaf = () => {
+    const d = panelDoor(half + 0.03, dh, 0.028, door, { stile: 0.085, rails: [[0, 0.16], [dh / 2 - 0.05, dh / 2 + 0.05], [dh - 0.1, dh]] });
+    d.rotation.y = Math.PI / 2;
+    return d;
+  };
+  // Hung inside the jamb, the front leaf overlapping the back one.
+  scene.add(at(leaf(), HALF + 0.085, dh / 2 + 0.005, o.x0 + half / 2));
+  scene.add(at(leaf(), HALF + 0.05, dh / 2 + 0.005, o.x1 - half / 2));
+  scene.add(at(box(0.005, 0.12, 0.03, pull), HALF + 0.07, 1.0, o.x0 + 0.045));
+  scene.add(at(box(0.005, 0.12, 0.03, pull), HALF + 0.035, 1.0, o.x1 - 0.045));
+  scene.add(at(box(0.09, 0.02, w - 0.03, 0x8a8d92, { metalness: 0.7, roughness: 0.4 }), HALF + 0.065, o.y1 - 0.024, (o.x0 + o.x1) / 2)); // track
 }
 
 export { group };

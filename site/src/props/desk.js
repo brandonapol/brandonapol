@@ -237,7 +237,7 @@ function buildRingLight(scene) {
 // The chair is a generated model (image-to-3D from a reference photo), about
 // 1.9 units tall and centered on its origin. `reflections` is an environment
 // map for its chrome, which would otherwise render black.
-const CHAIR_HEIGHT = 1.18;
+const CHAIR_HEIGHT = 1.12;
 
 function buildChair(scene, reflections) {
   const g = new THREE.Group();
