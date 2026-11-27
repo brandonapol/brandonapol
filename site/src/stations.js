@@ -30,6 +30,8 @@ export class Stations extends EventTarget {
     this.mouse = null;
     this.lastView = { quaternion: new THREE.Quaternion(), fov: 0 };
     this.stale = false;
+    // Set when something was added to the scene after the stations were.
+    this.late = false;
 
     controls.addEventListener('hover', (e) => {
       if (e.pointerType !== 'mouse') return;
@@ -49,8 +51,17 @@ export class Stations extends EventTarget {
 
   add(station) {
     station.materials = [];
-    for (const root of [station.object].flat()) root.traverse((o) => {
-      if (!o.isMesh) return;
+    station.roots = [station.object].flat();
+    this.adopt(station);
+    this.list.push(station);
+    return station;
+  }
+
+  // Register a station's meshes. Runs again before each hit-test and tint,
+  // because models load after their station is added.
+  adopt(station) {
+    for (const root of station.roots) root.traverse((o) => {
+      if (!o.isMesh || this.byMesh.has(o)) return;
       this.byMesh.set(o, station);
       // Clone so hover tint doesn't leak into shared materials.
       const clone = (m) => {
@@ -61,8 +72,6 @@ export class Stations extends EventTarget {
       };
       o.material = Array.isArray(o.material) ? o.material.map(clone) : clone(o.material);
     });
-    this.list.push(station);
-    return station;
   }
 
   get(id) {
@@ -70,6 +79,10 @@ export class Stations extends EventTarget {
   }
 
   pick(x, y) {
+    if (this.late) {
+      for (const station of this.list) this.adopt(station);
+      this.late = false;
+    }
     this.ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
     this.raycaster.setFromCamera(this.ndc, this.camera);
     // Hit-test the whole scene so walls and furniture occlude stations behind them.

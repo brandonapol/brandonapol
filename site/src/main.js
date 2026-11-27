@@ -70,7 +70,7 @@ const posters = buildPosters(scene);
 
 const cooler = buildCooler();
 // Big pack in the corner, the cooler next to it along the west wall.
-const cornerPack = pack(0x26302a, 0.4, 0.72, 0.3);
+const cornerPack = pack('pack', 0.74);
 cornerPack.position.set(-1.6, 0, -1.6);
 cornerPack.rotation.set(-0.06, 0.6, 0);
 scene.add(cornerPack);
@@ -260,7 +260,10 @@ topo.ready.then(() => (renderer.shadowMap.needsUpdate = true));
 loading.track(topo.ready);
 for (const load of assets) loading.track(load.catch((err) => console.warn('asset:', err)));
 // Shadows are static: redraw them once everything that casts one has arrived.
-Promise.allSettled(assets).then(() => (renderer.shadowMap.needsUpdate = true));
+Promise.allSettled(assets).then(() => {
+  renderer.shadowMap.needsUpdate = true;
+  stations.late = true;
+});
 for (const load of posters.loads) loading.track(load.catch((err) => console.warn('photo:', err)));
 let firstFrame;
 loading.track(new Promise((resolve) => (firstFrame = resolve)));

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { mat, mesh, box, cyl, rod, at } from '../util.js';
+import { mat, mesh, box, rbox, cyl, rod, at } from '../util.js';
 import { wallFrame } from './room.js';
 import { skiTopsheet } from '../textures.js';
 import { woodGrain, weave } from '../surfaces.js';
+import { model, standing } from '../assets.js';
 
 // A wooden pallet stood up flat against the wall, planks running across.
 function pallet(w, h) {
@@ -73,66 +74,147 @@ function iceTool(shaftColor) {
   return g;
 }
 
-export function pack(color, w = 0.32, h = 0.5, d = 0.2) {
+// Packs and boots are generated models, stood on the floor at a real height.
+// `back` rests them against the plane behind instead of centering them.
+export function pack(name, height, opts) {
   const g = new THREE.Group();
-  const fabric = { roughness: 0.85, ...weave(), bumpScale: 0.5 };
-  const body = box(w, h, d, color, fabric);
-  body.position.y = h / 2;
-  g.add(body);
-  g.add(at(box(w * 0.8, h * 0.35, 0.06, color, fabric), 0, h * 0.35, d / 2 + 0.02));
-  g.add(at(box(w * 0.9, 0.08, d, 0x1a1a1a), 0, h + 0.03, 0));
-  for (const x of [-w / 3, w / 3]) g.add(at(box(0.03, h * 0.8, 0.01, 0x111111), x, h * 0.5, -d / 2 - 0.005)); // straps
+  model(name)
+    .then((scene) => g.add(standing(scene, height, opts)))
+    .catch((err) => console.warn(`${name}:`, err));
   return g;
 }
 
+// A hardtail mountain bike loaded for bikepacking. Built in the x-y plane,
+// front wheel toward +x: spoked wheels with disc rotors, a diamond frame
+// with paired stays and fork legs, a drivetrain, cockpit and three bags.
 export function bike(frameColor) {
   const g = new THREE.Group();
-  const tire = mat(0x111114, { roughness: 0.9 });
-  const rim = mat(0x3a3a40, { metalness: 0.6 });
-  const R = 0.34;
-  for (const x of [-0.53, 0.55]) {
-    const wheel = mesh(new THREE.TorusGeometry(R, 0.035, 8, 32), tire);
-    wheel.position.set(x, R + 0.035, 0);
-    g.add(wheel);
-    const inner = mesh(new THREE.TorusGeometry(R - 0.04, 0.008, 6, 32), rim);
-    inner.position.copy(wheel.position);
-    g.add(inner);
-    g.add(at(cyl(0.025, 0.025, 0.1, 0x2a2a30, {}, 10), x, R + 0.035, 0).rotateX(Math.PI / 2));
-  }
-  const y = R + 0.035;
-  const pts = {
-    rear: [-0.53, y, 0],
-    front: [0.55, y, 0],
-    bb: [-0.05, y - 0.05, 0],
-    seat: [-0.2, y + 0.45, 0],
-    headTop: [0.36, y + 0.48, 0],
-    headBot: [0.4, y + 0.34, 0],
+  const R = 0.335; // rim radius
+  const TIRE = 0.03;
+  const y = R + TIRE;
+  const rubber = mat(0x101012, { roughness: 0.95 });
+  const alloy = mat(0x2c2d32, { metalness: 0.7, roughness: 0.45 });
+  const steel = mat(0x8d9197, { metalness: 0.9, roughness: 0.4 });
+  const paint = mat(frameColor, { metalness: 0.3, roughness: 0.45 });
+  const black = mat(0x151517, { roughness: 0.7 });
+  const fabric = mat(0x1d1e22, { roughness: 0.9, ...weave(), bumpScale: 0.5 });
+  const turnZ = (o) => {
+    o.rotation.x = Math.PI / 2;
+    return o;
   };
-  const tubes = [
-    ['bb', 'seat'],
-    ['bb', 'headBot'],
-    ['seat', 'headTop'],
-    ['headTop', 'headBot'],
-    ['rear', 'bb'],
-    ['rear', 'seat'],
-    ['headBot', 'front'],
-  ];
-  for (const [a, b] of tubes) g.add(rod(pts[a], pts[b], 0.02, frameColor, { metalness: 0.3, roughness: 0.4 }));
-  g.add(rod(pts.seat, [-0.24, y + 0.58, 0], 0.012, 0x222222));
-  g.add(at(box(0.22, 0.04, 0.08, 0x111111), -0.25, y + 0.6, 0));
-  g.add(rod([0.35, y + 0.55, -0.32], [0.35, y + 0.55, 0.32], 0.012, 0x222222));
-  g.add(rod(pts.headTop, [0.35, y + 0.55, 0], 0.016, 0x222222));
-  const ring = mesh(new THREE.TorusGeometry(0.08, 0.008, 6, 24), mat(0x2a2a2e, { metalness: 0.7 }));
-  ring.position.set(...pts.bb);
-  ring.position.z = 0.04;
+
+  const spokeGeo = new THREE.CylinderGeometry(0.0012, 0.0012, 1, 4);
+  const up = new THREE.Vector3(0, 1, 0);
+  const wheel = (x, rear) => {
+    const w = new THREE.Group();
+    w.position.set(x, y, 0);
+    w.add(mesh(new THREE.TorusGeometry(R, TIRE, 10, 48), rubber, { shadow: true }));
+    w.add(mesh(new THREE.TorusGeometry(R - 0.028, 0.011, 6, 48), alloy));
+    w.add(turnZ(cyl(0.022, 0.022, 0.11, alloy, {}, 12)));
+    // Spokes lace from alternating hub flanges out to the rim.
+    const count = 28;
+    const spokes = new THREE.InstancedMesh(spokeGeo, steel, count);
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      const side = i % 2 ? 1 : -1;
+      const from = new THREE.Vector3(Math.cos(a + side * 0.5) * 0.024, Math.sin(a + side * 0.5) * 0.024, side * 0.03);
+      const to = new THREE.Vector3(Math.cos(a) * (R - 0.03), Math.sin(a) * (R - 0.03), 0);
+      const dir = to.clone().sub(from);
+      q.setFromUnitVectors(up, dir.clone().normalize());
+      m4.compose(from.clone().add(to).multiplyScalar(0.5), q, new THREE.Vector3(1, dir.length(), 1));
+      spokes.setMatrixAt(i, m4);
+    }
+    w.add(spokes);
+    w.add(at(turnZ(cyl(0.08, 0.08, 0.002, steel, {}, 24)), 0, 0, -0.045)); // disc rotor
+    if (rear) {
+      // Cassette: a cone of sprockets on the drive side.
+      for (let i = 0; i < 6; i++) w.add(at(turnZ(cyl(0.062 - i * 0.008, 0.062 - i * 0.008, 0.004, steel, {}, 20)), 0, 0, 0.03 + i * 0.006));
+    }
+    return w;
+  };
+  const rearX = -0.54;
+  const frontX = 0.56;
+  g.add(wheel(rearX, true), wheel(frontX, false));
+
+  const P = {
+    rear: [rearX, y, 0],
+    front: [frontX, y, 0],
+    bb: [-0.07, y - 0.045, 0],
+    seat: [-0.2, y + 0.42, 0],
+    headTop: [0.345, y + 0.47, 0],
+    headBot: [0.385, y + 0.34, 0],
+  };
+  const off = (p, z) => [p[0], p[1], z];
+  g.add(rod(P.bb, P.headBot, 0.026, paint)); // down tube
+  g.add(rod(P.seat, P.headTop, 0.019, paint)); // top tube
+  g.add(rod(P.bb, [-0.215, y + 0.47, 0], 0.018, paint)); // seat tube
+  g.add(rod(P.headTop, P.headBot, 0.026, paint)); // head tube
+  for (const z of [-0.055, 0.055]) {
+    g.add(rod(off(P.rear, z), off(P.bb, z * 0.5), 0.011, paint)); // chain stays
+    g.add(rod(off(P.rear, z), off(P.seat, z * 0.3), 0.009, paint)); // seat stays
+    // Suspension fork: fat lowers, slim stanchions.
+    const crown = [P.headBot[0] + 0.012, P.headBot[1] - 0.04, z];
+    const mid = [frontX - 0.06, y + 0.17, z];
+    g.add(rod(crown, mid, 0.015, steel));
+    g.add(rod(mid, off(P.front, z), 0.021, black));
+  }
+  g.add(rod([P.headBot[0] + 0.012, P.headBot[1] - 0.04, -0.07], [P.headBot[0] + 0.012, P.headBot[1] - 0.04, 0.07], 0.018, black)); // fork crown
+  g.add(turnZ(at(cyl(0.03, 0.03, 0.09, paint, {}, 14), ...P.bb))); // bottom bracket shell
+
+  // Drivetrain: chainring, cranks a half turn apart, pedals, chain, derailleur.
+  const ring = at(turnZ(cyl(0.085, 0.085, 0.004, black, {}, 32)), P.bb[0], P.bb[1], 0.05);
   g.add(ring);
-  // Bikepacking bags: frame bag, seat roll, bar roll.
-  const bag = box(0.3, 0.18, 0.06, 0x1d1d22, { roughness: 0.9 });
-  bag.position.set(0.12, y + 0.26, 0);
-  bag.rotation.z = 0.12;
-  g.add(bag);
-  g.add(at(cyl(0.06, 0.06, 0.28, 0x1d1d22, { roughness: 0.9 }, 12), -0.38, y + 0.6, 0).rotateZ(1.3));
-  g.add(at(cyl(0.07, 0.07, 0.4, 0x23262a, { roughness: 0.9 }, 12), 0.42, y + 0.5, 0).rotateX(Math.PI / 2));
+  for (const [z, a] of [[0.062, -0.6], [-0.062, -0.6 + Math.PI]]) {
+    const end = [P.bb[0] + Math.cos(a) * 0.17, P.bb[1] + Math.sin(a) * 0.17, z];
+    g.add(rod([P.bb[0], P.bb[1], z], end, 0.011, alloy));
+    g.add(at(box(0.09, 0.016, 0.085, black), end[0], end[1], z + Math.sign(z) * 0.05));
+  }
+  g.add(rod([P.bb[0], P.bb[1] + 0.085, 0.05], [rearX, y + 0.055, 0.05], 0.004, steel)); // chain, top run
+  g.add(rod([P.bb[0], P.bb[1] - 0.085, 0.05], [rearX + 0.02, y - 0.13, 0.05], 0.004, steel)); // and bottom
+  g.add(at(box(0.03, 0.12, 0.02, black), rearX + 0.015, y - 0.08, 0.055)); // derailleur cage
+
+  // Seatpost and saddle.
+  g.add(rod([-0.215, y + 0.47, 0], [-0.245, y + 0.59, 0], 0.013, black));
+  const saddle = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 10), black);
+  saddle.scale.set(1.35, 0.2, 0.62);
+  g.add(at(saddle, -0.265, y + 0.61, 0));
+
+  // Cockpit: stem, flat bar, grips and brake levers.
+  const barY = y + 0.565;
+  const barX = 0.37;
+  g.add(rod(P.headTop, [0.335, barY - 0.01, 0], 0.016, black));
+  g.add(rod([0.335, barY, 0], [barX, barY, 0], 0.016, black)); // stem
+  g.add(rod([barX, barY, -0.37], [barX, barY, 0.37], 0.011, black));
+  for (const z of [-1, 1]) {
+    g.add(rod([barX, barY, z * 0.37], [barX, barY, z * 0.25], 0.016, rubber)); // grip
+    g.add(rod([barX + 0.01, barY - 0.005, z * 0.23], [barX + 0.07, barY - 0.03, z * 0.3], 0.005, alloy)); // lever
+  }
+
+  // Bags. The frame bag fills the front triangle.
+  const tri = new THREE.Shape();
+  tri.moveTo(P.seat[0] + 0.035, P.seat[1] - 0.03);
+  tri.lineTo(P.headTop[0] - 0.045, P.headTop[1] - 0.035);
+  tri.lineTo(P.headBot[0] - 0.05, P.headBot[1] - 0.02);
+  tri.lineTo(P.bb[0] + 0.06, P.bb[1] + 0.09);
+  tri.closePath();
+  const frameBag = mesh(new THREE.ExtrudeGeometry(tri, { depth: 0.06, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 }), fabric, { shadow: true });
+  frameBag.position.z = -0.03;
+  g.add(frameBag);
+  g.add(rod([P.seat[0] + 0.06, P.seat[1] - 0.075, 0.04], [P.headTop[0] - 0.09, P.headTop[1] - 0.08, 0.04], 0.0025, 0x55585e)); // its zipper
+  // Seat pack: a tapered roll strapped under the saddle.
+  const seatPack = cyl(0.075, 0.05, 0.36, fabric, {}, 16, { shadow: true });
+  seatPack.rotation.z = 1.25;
+  g.add(at(seatPack, -0.43, y + 0.55, 0));
+  // Bar roll: a dry bag across the handlebar, in a harness.
+  const roll = turnZ(cyl(0.075, 0.075, 0.42, mat(0x2a3a2c, { roughness: 0.9, ...weave(), bumpScale: 0.5 }), {}, 18, { shadow: true }));
+  g.add(at(roll, barX + 0.09, barY - 0.06, 0));
+  for (const z of [-0.12, 0.12]) {
+    const strap = mesh(new THREE.TorusGeometry(0.078, 0.006, 6, 20), mat(0x5b5f66, { roughness: 0.8 }));
+    g.add(at(strap, barX + 0.09, barY - 0.06, z));
+  }
+  g.add(at(rbox(0.16, 0.06, 0.05, 0.015, fabric), 0.25, y + 0.5, 0)); // top tube bag
   return g;
 }
 
@@ -260,20 +342,18 @@ export function buildGear(scene) {
   gear.add(p);
 
   // Packs hung off the pallet, boots on the floor below.
-  const big = pack(0x2b2f2a, 0.32, 0.52, 0.16);
-  big.position.set(-0.98, 0.55, 0.19);
+  const big = pack('pack', 0.62, { back: true });
+  big.position.set(-0.98, 0.5, 0.095);
   big.rotation.z = -0.04;
   gear.add(big);
-  const vest = pack(0x3e5a3a, 0.24, 0.34, 0.12);
-  vest.position.set(-0.5, 0.68, 0.17);
-  vest.rotation.z = 0.06;
-  gear.add(vest);
-  for (const [u, r] of [[-0.62, 0.1], [-0.72, -0.15]]) {
-    const boot = box(0.1, 0.24, 0.28, 0x2a2a2e);
-    boot.position.set(u, 0.12, 0.3);
-    boot.rotation.y = r;
-    gear.add(boot);
-  }
+  const day = pack('daypack', 0.44, { back: true });
+  day.position.set(-0.5, 0.66, 0.095);
+  day.rotation.z = 0.06;
+  gear.add(day);
+  const boots = pack('boots', 0.25);
+  boots.position.set(-0.02, 0, 0.2);
+  boots.rotation.y = 0.3;
+  gear.add(boots);
 
   // Ice tools hung by their picks, leaning out, picks facing each other.
   const left = iceTool(0xd9782b);
@@ -286,7 +366,7 @@ export function buildGear(scene) {
   right.rotation.z = 0.13;
   gear.add(right);
 
-  const b = bike(0x23272e);
+  const b = bike(0x2f5f66);
   b.position.set(-0.62, 0, 0.5);
   b.rotation.y = 0.04;
   b.rotation.x = -0.05;

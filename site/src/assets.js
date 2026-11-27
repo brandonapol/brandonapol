@@ -47,20 +47,46 @@ export function photo(name, { repeat, offset, rotation = 0, mirror = false, wrap
   return t;
 }
 
-// A meshopt-compressed GLB. Resolves to its scene, already set to cast and
-// receive shadows.
+// A meshopt-compressed GLB. Resolves to its scene, set to cast and receive
+// shadows. Generated models pack their textures as many small UV islands, so
+// their maps are sampled without mipmaps: averaging down a level would smear
+// neighboring islands into each other and show as seams.
+const models = new Map();
+
 export function model(name) {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const load = loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`).then(({ scene }) => {
-    scene.traverse((o) => {
-      if (!o.isMesh) return;
-      o.castShadow = true;
-      o.receiveShadow = true;
+  if (!models.has(name)) {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const load = loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`).then(({ scene }) => {
+      scene.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = true;
+        o.receiveShadow = true;
+        const map = o.material.map;
+        if (map) {
+          map.generateMipmaps = false;
+          map.minFilter = THREE.LinearFilter;
+          map.needsUpdate = true;
+        }
+      });
+      return scene;
     });
-    return scene;
-  });
-  pending.push(load);
-  return load;
+    pending.push(load);
+    models.set(name, load);
+  }
+  // Each caller gets its own copy; geometry and materials are shared.
+  return models.get(name).then((scene) => scene.clone());
+}
+
+// Fit a loaded model to a real-world height, standing on y = 0 and centered
+// on its own footprint. With `back`, its back sits on z = 0 instead, for
+// things that hang against a wall.
+export function standing(scene, height, { back = false } = {}) {
+  const box = new THREE.Box3().setFromObject(scene);
+  const scale = height / (box.max.y - box.min.y);
+  const center = box.getCenter(new THREE.Vector3());
+  scene.scale.setScalar(scale);
+  scene.position.set(-center.x * scale, -box.min.y * scale, -(back ? box.min.z : center.z) * scale);
+  return scene;
 }
 
 // Wood from one neutral oak photo: the material color sets the species.
