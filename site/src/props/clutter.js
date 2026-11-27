@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mat, mesh, box, rbox, cyl, rod, at, canvasTexture, rng } from '../util.js';
-import { prop, wood } from '../assets.js';
+import { prop, model, standing, wood } from '../assets.js';
 
 // The things that pile up on a desk that gets used. Positions are in the
 // desk's frame: x across, z toward the chair, `top` the height of the surface.
@@ -135,7 +135,20 @@ export function buildClutter(desk, top, { computer }) {
   put(metronome(), 0.37, -0.29, -0.35);
   put(dock(), 0.3, -0.33);
   put(duck(), 0.2, -0.235, -0.7).position.y += 0.01; // on the monitor's base plate
-  put(prop('headphones', 0.19), -0.26, -0.04, 0.6);
+  // Headphones laid flat on the book at the right of the desk.
+  const cans = new THREE.Group();
+  model('headphones')
+    .then((scene) => {
+      const inner = new THREE.Group();
+      inner.add(standing(scene, 0.19));
+      inner.rotation.x = -Math.PI / 2;
+      cans.add(inner);
+      // Tipped over, they rest on whatever is now lowest.
+      cans.updateMatrixWorld(true);
+      inner.position.y -= new THREE.Box3().setFromObject(inner).min.y - cans.getWorldPosition(new THREE.Vector3()).y;
+    })
+    .catch((err) => console.warn('headphones:', err));
+  put(cans, 0.62, 0.2, 0.5).position.y += 0.026;
   // The little bust of Bach.
   put(prop('bach', 0.16), -0.17, -0.28, 0.25);
 

@@ -7,6 +7,18 @@ import { buildClutter } from './clutter.js';
 
 export const DESK = { w: 1.5, d: 0.72, top: 0.74, z: -HALF + 0.42 };
 
+// A faint, blurred shadow from a small lamp. The shadow maps only redraw when
+// the lighting changes, so these cost nothing per frame.
+function softShadow(light, size, strength) {
+  light.castShadow = true;
+  light.shadow.mapSize.set(size, size);
+  light.shadow.radius = 4;
+  light.shadow.bias = -0.002;
+  light.shadow.normalBias = 0.02;
+  light.shadow.intensity = strength;
+  light.shadow.camera.near = 0.05;
+}
+
 function screenMaterial(map) {
   return new THREE.MeshBasicMaterial({ map, toneMapped: false });
 }
@@ -45,44 +57,92 @@ function monitor(w, h, map, standH, { shell, aluminum }) {
   return { group: g, screen, center: y };
 }
 
-// A laptop keyboard deck, drawn once: rows of dark keys with gaps.
-function keyDeck() {
-  return canvasTexture(512, 192, (g, w, h) => {
-    g.fillStyle = '#16171a';
-    g.fillRect(0, 0, w, h);
-    const rows = 6;
-    for (let r = 0; r < rows; r++) {
-      const keys = r === 0 ? 14 : r === rows - 1 ? 8 : 13;
-      const kh = h / rows;
-      let x = 4;
-      for (let k = 0; k < keys; k++) {
-        const kw = r === rows - 1 && k === 3 ? 170 : (w - 8) / keys - (r === rows - 1 ? 26 : 0);
-        g.fillStyle = '#2a2b30';
-        g.beginPath();
-        g.roundRect(x + 2, r * kh + 3, kw - 4, kh - 6, 3);
-        g.fill();
-        x += kw;
-      }
+// Laptop key rows, as key widths in units of one key; each row is 14.5 wide.
+const LAPTOP_ROWS = [
+  Array(14).fill(14.5 / 14),
+  [...Array(13).fill(1), 1.5],
+  [1.5, ...Array(13).fill(1)],
+  [1.75, ...Array(11).fill(1), 1.75],
+  [2.25, ...Array(10).fill(1), 2.25],
+  [1, 1, 1, 1.25, 5, 1.25, 1, 1, 1, 1],
+];
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+
+// Individual low-profile keys sitting in a recessed well.
+function laptopKeys(width, depth) {
+  const g = new THREE.Group();
+  g.add(at(box(width + 0.006, 0.0006, depth + 0.006, 0x0b0c0e, { roughness: 0.8 }), 0, 0.0003, 0)); // the well
+  const unit = width / 14.5;
+  const tall = depth / 5.6; // the function row is a little over half height
+  const keys = [];
+  let z = -depth / 2;
+  LAPTOP_ROWS.forEach((row, r) => {
+    const d = r === 0 ? tall * 0.6 : tall;
+    let x = -width / 2;
+    for (const w of row) {
+      keys.push([x + (w * unit) / 2, z + d / 2, w * unit - 0.0016, d - 0.0016]);
+      x += w * unit;
     }
+    z += d;
+  });
+  const caps = new THREE.InstancedMesh(UNIT_BOX, mat(0x1c1d21, { roughness: 0.55 }), keys.length);
+  const m4 = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  keys.forEach(([x, kz, w, d], i) => caps.setMatrixAt(i, m4.compose(new THREE.Vector3(x, 0.0012, kz), q, new THREE.Vector3(w, 0.0014, d))));
+  caps.receiveShadow = true;
+  g.add(caps);
+  return g;
+}
+
+// Rows of tiny holes, for the speaker grilles either side of the keys.
+function grille() {
+  return canvasTexture(32, 128, (g, w, h) => {
+    g.fillStyle = '#777a80';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#1a1b1e';
+    for (let y = 3; y < h; y += 5) for (let x = 3 + ((y / 5) % 2) * 2.5; x < w; x += 5) g.fillRect(x, y, 2, 2);
   });
 }
 
+// A laptop with some body to it: a base that tapers toward the front, a
+// keyboard well with real keys, speaker grilles, an inset trackpad, ports
+// and feet; and a lid with a bezel, a camera and a barrel hinge.
 function laptop(map, open, { silver }) {
   const g = new THREE.Group();
-  g.add(at(rbox(0.31, 0.011, 0.215, 0.004, silver, {}, { shadow: true }), 0, 0.0055, 0));
-  const keys = mesh(new THREE.PlaneGeometry(0.27, 0.1), mat(0xffffff, { map: keyDeck(), roughness: 0.65 }));
-  keys.rotation.x = -Math.PI / 2;
-  g.add(at(keys, 0, 0.0114, -0.038));
-  g.add(at(box(0.1, 0.0006, 0.062, 0x7d8086, { roughness: 0.3, metalness: 0.7 }), 0, 0.0113, 0.066)); // trackpad
-  const hinge = cyl(0.005, 0.005, 0.24, 0x1c1d21, { roughness: 0.5 }, 10);
+  const W = 0.31;
+  const D = 0.215;
+  const H = 0.012;
+  const base = rbox(W, H, D, 0.004, silver, {}, { shadow: true });
+  g.add(at(base, 0, H / 2 + 0.002, 0));
+  for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(at(cyl(0.008, 0.008, 0.002, 0x101012, { roughness: 0.9 }, 10), x * 0.13, 0.001, z * 0.085)); // feet
+  const top = H + 0.002;
+  g.add(at(laptopKeys(0.262, 0.098), 0, top, -0.04));
+  for (const s of [-1, 1]) {
+    const speaker = mesh(new THREE.PlaneGeometry(0.012, 0.098), mat(0xffffff, { map: grille(), roughness: 0.6, metalness: 0.5 }));
+    speaker.rotation.x = -Math.PI / 2;
+    g.add(at(speaker, s * 0.144, top + 0.0002, -0.04));
+  }
+  // Trackpad: a glassy pad set into a hairline groove.
+  g.add(at(box(0.112, 0.0004, 0.07, 0x3a3c41, { roughness: 0.5 }), 0, top + 0.0001, 0.066));
+  g.add(at(box(0.109, 0.0006, 0.067, 0x85888e, { roughness: 0.22, metalness: 0.6 }), 0, top + 0.0002, 0.066));
+  g.add(at(box(0.05, 0.002, 0.004, 0x5d6066, { roughness: 0.5, metalness: 0.7 }), 0, top - 0.001, D / 2 - 0.0005)); // lid notch
+  // Ports along the left edge, a headphone jack on the right.
+  for (const z of [-0.07, -0.05, -0.028]) g.add(at(box(0.002, 0.004, 0.011, 0x08080a), -W / 2, 0.008, z));
+  g.add(at(cyl(0.002, 0.002, 0.002, 0x08080a, {}, 8).rotateZ(Math.PI / 2), W / 2, 0.008, -0.07));
+
+  const hinge = cyl(0.0055, 0.0055, 0.25, 0x1c1d21, { roughness: 0.5 }, 12);
   hinge.rotation.z = Math.PI / 2;
-  g.add(at(hinge, 0, 0.0105, -0.105));
+  g.add(at(hinge, 0, top - 0.001, -D / 2 + 0.003));
+
   const lid = new THREE.Group();
-  lid.position.set(0, 0.011, -0.105);
+  lid.position.set(0, top, -D / 2 + 0.003);
   lid.rotation.x = -(open - Math.PI / 2);
-  lid.add(at(rbox(0.31, 0.208, 0.0045, 0.002, silver, {}, { shadow: true }), 0, 0.104, -0.00225));
-  lid.add(at(box(0.302, 0.2, 0.0006, 0x09090b, { roughness: 0.25 }), 0, 0.104, 0.0003)); // glass
-  lid.add(at(mesh(new THREE.PlaneGeometry(0.29, 0.181), screenMaterial(map)), 0, 0.107, 0.0008));
+  const LH = 0.208;
+  lid.add(at(rbox(W, LH, 0.005, 0.0022, silver, {}, { shadow: true }), 0, LH / 2, -0.0025));
+  lid.add(at(rbox(W - 0.006, LH - 0.006, 0.0012, 0.0005, 0x08080a, { roughness: 0.2 }), 0, LH / 2, 0.0004)); // glass and bezel
+  lid.add(at(mesh(new THREE.PlaneGeometry(W - 0.02, LH - 0.027), screenMaterial(map)), 0, LH / 2 - 0.002, 0.0011));
+  lid.add(at(cyl(0.0018, 0.0018, 0.0004, 0x1b2a3a, { roughness: 0.1 }, 10).rotateX(Math.PI / 2), 0, LH - 0.007, 0.0011)); // camera
+  lid.add(at(rbox(W - 0.02, 0.006, 0.002, 0.0008, 0x101012, { roughness: 0.8 }), 0, LH - 0.0005, 0.0008)); // rubber gasket lip
   g.add(lid);
   return g;
 }
@@ -188,9 +248,25 @@ export function buildDesk(scene, { reflections } = {}) {
   main.group.position.set(0.08, DESK.top, -0.2);
   desk.add(main.group);
 
-  // Webcam perched on top.
-  main.group.add(at(rbox(0.085, 0.026, 0.03, 0.008, finish.shell), 0, main.center + 0.18 + 0.02, 0));
-  main.group.add(at(cyl(0.008, 0.008, 0.002, 0x05060a, { roughness: 0.05 }, 14).rotateX(Math.PI / 2), 0, main.center + 0.2, 0.0155));
+  // A light bar sits on top of the main monitor and washes the desk; the
+  // webcam is clipped on beside it.
+  const barY = main.center + 0.18 + 0.012;
+  const bar = cyl(0.011, 0.011, 0.45, finish.shell, {}, 14);
+  bar.rotation.z = Math.PI / 2;
+  main.group.add(at(bar, 0, barY + 0.012, 0.012));
+  main.group.add(at(rbox(0.05, 0.03, 0.035, 0.006, finish.shell), 0, barY, -0.004)); // its clamp
+  const strip = mesh(new THREE.PlaneGeometry(0.43, 0.008), new THREE.MeshBasicMaterial({ color: 0xfff0d8 }));
+  strip.rotation.x = Math.PI / 2 + 0.5;
+  main.group.add(at(strip, 0, barY + 0.003, 0.017));
+  main.group.add(at(rbox(0.07, 0.026, 0.03, 0.008, finish.shell), 0.27, barY + 0.006, 0));
+  main.group.add(at(cyl(0.008, 0.008, 0.002, 0x05060a, { roughness: 0.05 }, 14).rotateX(Math.PI / 2), 0.27, barY + 0.006, 0.0155));
+  // Its light: a wide, soft cone down onto the desk that casts faint shadows,
+  // so what sits on the desk is anchored to it at night too.
+  const barLight = new THREE.SpotLight(0xffe9c8, 2.2, 1.6, 1.05, 1, 1.6);
+  barLight.position.set(0.08, DESK.top + barY + 0.01, DESK.z - 0.2 + 0.03);
+  barLight.target.position.set(0.08, DESK.top, DESK.z + 0.12);
+  softShadow(barLight, 1024, 0.45);
+  scene.add(barLight, barLight.target);
 
   // Portrait monitor on the left, full of code.
   const side = monitor(0.34, 0.6, tex.codeScreen(), 0.1, finish);
@@ -235,12 +311,32 @@ export function buildDesk(scene, { reflections } = {}) {
   desk.add(at(cyl(0.045, 0.045, 0.13, 0xdfe6e8, { roughness: 0.1, transparent: true, opacity: 0.4 }), 0.52, DESK.top + 0.065, -0.3)); // mason jar
   buildClutter(desk, DESK.top, { computer: main.group });
 
-  // Desk lamp, warm.
-  const lampShade = cyl(0.07, 0.1, 0.13, 0xfff1d0, { emissive: 0xffc27a, emissiveIntensity: 0.8 }, 24);
+  // Desk lamp, warm: a fabric shade that glows brightest around the bulb,
+  // on a turned ceramic base. Its light casts soft shadows across the desk.
+  const shadeGlow = canvasTexture(8, 64, (g, w, h) => {
+    const fade = g.createLinearGradient(0, 0, 0, h);
+    fade.addColorStop(0, '#6a5a44');
+    fade.addColorStop(0.45, '#ffffff');
+    fade.addColorStop(1, '#8a7658');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, w, h);
+  });
+  const lampShade = mesh(
+    new THREE.CylinderGeometry(0.07, 0.1, 0.13, 32, 1, true),
+    mat(0xf3e6c8, { emissive: 0xffc27a, emissiveIntensity: 0.9, emissiveMap: shadeGlow, roughness: 0.95, side: THREE.DoubleSide }),
+  );
   desk.add(at(lampShade, -0.66, DESK.top + 0.3, -0.24));
-  desk.add(at(cyl(0.05, 0.06, 0.24, 0xdedad2, { roughness: 0.3 }), -0.66, DESK.top + 0.12, -0.24));
+  for (const [y, r] of [[0.365, 0.07], [0.235, 0.1]]) {
+    const rim = mesh(new THREE.TorusGeometry(r, 0.002, 6, 32), mat(0xcdbf9f, { roughness: 0.8 }));
+    rim.rotation.x = Math.PI / 2;
+    desk.add(at(rim, -0.66, DESK.top + y, -0.24));
+  }
+  const baseProfile = [[0, 0], [0.058, 0], [0.06, 0.012], [0.03, 0.03], [0.045, 0.09], [0.04, 0.16], [0.016, 0.2], [0.012, 0.24], [0, 0.24]].map(([x, y]) => new THREE.Vector2(x, y));
+  desk.add(at(mesh(new THREE.LatheGeometry(baseProfile, 28), mat(0xdedad2, { roughness: 0.35 }), { shadow: true }), -0.66, DESK.top, -0.24));
+  desk.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff3d6 })), -0.66, DESK.top + 0.29, -0.24)); // bulb
   const lampLight = new THREE.PointLight(0xffc27a, 0.8, 2.5, 2);
-  lampLight.position.set(-0.66, DESK.top + 0.25, DESK.z - 0.24);
+  lampLight.position.set(-0.66, DESK.top + 0.29, DESK.z - 0.24);
+  softShadow(lampLight, 512, 0.5);
   scene.add(lampLight);
 
   const glow = new THREE.PointLight(0x9fb4ff, 0.9, 2.2, 2);
