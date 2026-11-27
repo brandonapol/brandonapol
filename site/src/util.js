@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // Real room: about 12 × 12 ft with an 8 ft ceiling. The desk wall is -z.
 export const ROOM = { w: 3.66, d: 3.66, h: 2.44 };
@@ -29,6 +30,11 @@ export function mesh(geometry, material, { shadow = false } = {}) {
 
 export function box(w, h, d, color, opts = {}, meshOpts) {
   return mesh(new THREE.BoxGeometry(w, h, d), typeof color === 'object' ? color : mat(color, opts), meshOpts);
+}
+
+// A box with eased edges, so it catches a highlight like a real object does.
+export function rbox(w, h, d, radius, color, opts = {}, meshOpts) {
+  return mesh(new RoundedBoxGeometry(w, h, d, 3, radius), typeof color === 'object' ? color : mat(color, opts), meshOpts);
 }
 
 export function cyl(rTop, rBottom, h, color, opts = {}, segments = 20, meshOpts) {
