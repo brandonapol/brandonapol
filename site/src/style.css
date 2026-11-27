@@ -115,6 +115,7 @@ a:hover { color: var(--accent); }
   font-size: 12px;
   pointer-events: none;
 }
+#tooltip[hidden] { display: none; }
 #tooltip span { color: var(--muted); }
 #tooltip em { color: var(--accent); font-style: normal; }
 #tooltip.docked { left: 50% !important; bottom: 72px; top: auto !important; transform: translateX(-50%); text-align: center; }
