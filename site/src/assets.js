@@ -89,6 +89,15 @@ export function standing(scene, height, { back = false } = {}) {
   return scene;
 }
 
+// A model in its own group, so it can be positioned before it has loaded.
+export function prop(name, height, opts) {
+  const g = new THREE.Group();
+  model(name)
+    .then((scene) => g.add(standing(scene, height, opts)))
+    .catch((err) => console.warn(`${name}:`, err));
+  return g;
+}
+
 // Wood from one neutral oak photo: the material color sets the species.
 // The grain runs along v; `across` turns it to run along u.
 export function wood(color, { repeat = [1, 1], across = false, ...opts } = {}) {

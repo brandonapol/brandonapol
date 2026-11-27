@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { mat, mesh, box, rbox, cyl, rod, at } from '../util.js';
 import { wallFrame } from './room.js';
-import { skiTopsheet } from '../textures.js';
 import { woodGrain, weave } from '../surfaces.js';
-import { model, standing } from '../assets.js';
+import { prop } from '../assets.js';
 
 // A wooden pallet stood up flat against the wall, planks running across.
 function pallet(w, h) {
@@ -24,65 +23,8 @@ function pallet(w, h) {
   return g;
 }
 
-// A modern technical ice tool, profiled in the wall plane: bent shaft, rubber
-// grip with a pinky rest, and a drooping toothed pick with a small hammer.
-function iceTool(shaftColor) {
-  const g = new THREE.Group();
-  const steel = mat(0xa7acb3, { metalness: 0.9, roughness: 0.3 });
-  const rubber = mat(0x18181b, { roughness: 0.8 });
-  const shaftMat = mat(shaftColor, { metalness: 0.5, roughness: 0.35 });
-
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0.035, 0.07, 0),
-    new THREE.Vector3(0.05, 0.16, 0),
-    new THREE.Vector3(0.03, 0.3, 0),
-    new THREE.Vector3(0.0, 0.44, 0),
-    new THREE.Vector3(-0.005, 0.52, 0),
-  ]);
-  g.add(mesh(new THREE.TubeGeometry(curve, 40, 0.011, 8), shaftMat));
-  // Grip and pinky rest.
-  const grip = new THREE.CatmullRomCurve3(curve.getPoints(40).slice(0, 12));
-  g.add(mesh(new THREE.TubeGeometry(grip, 12, 0.016, 8), rubber));
-  const rest = box(0.05, 0.018, 0.026, rubber);
-  rest.position.set(0.02, -0.005, 0);
-  rest.rotation.z = 0.25;
-  g.add(rest);
-  g.add(at(box(0.012, 0.03, 0.02, steel), -0.004, -0.02, 0)); // spike
-
-  // Head.
-  g.add(at(box(0.035, 0.07, 0.024, steel), -0.005, 0.53, 0));
-  // Pick: arched top edge, teeth along the bottom.
-  const s = new THREE.Shape();
-  s.moveTo(0.012, 0.56);
-  s.quadraticCurveTo(0.12, 0.56, 0.21, 0.46);
-  s.lineTo(0.2, 0.445);
-  const teeth = 9;
-  for (let i = 0; i <= teeth; i++) {
-    const t = i / teeth;
-    const x = 0.2 - t * 0.19;
-    const y = 0.445 + Math.sin(t * Math.PI * 0.5) * 0.065 - 0.008 * (1 - t);
-    s.lineTo(x, y - (i % 2 ? 0.012 : 0));
-  }
-  s.lineTo(0.012, 0.52);
-  s.closePath();
-  const pick = mesh(new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: false }), steel);
-  pick.position.z = -0.003;
-  g.add(pick);
-  // Hammer on the back.
-  g.add(at(box(0.05, 0.03, 0.022, steel), -0.045, 0.545, 0));
-  return g;
-}
-
 // Packs and boots are generated models, stood on the floor at a real height.
-// `back` rests them against the plane behind instead of centering them.
-export function pack(name, height, opts) {
-  const g = new THREE.Group();
-  model(name)
-    .then((scene) => g.add(standing(scene, height, opts)))
-    .catch((err) => console.warn(`${name}:`, err));
-  return g;
-}
+export const pack = prop;
 
 // A hardtail mountain bike loaded for bikepacking. Built in the x-y plane,
 // front wheel toward +x: spoked wheels with disc rotors, a diamond frame
@@ -218,79 +160,6 @@ export function bike(frameColor) {
   return g;
 }
 
-// One ski as a swept cross-section: sidecut along its length, a turned-up
-// tip and a small tail kick. Local y runs tail (0) to tip (length); the top
-// sheet faces +z, the base faces -z.
-function skiGeometry(length = 1.8) {
-  const N = 48;
-  const thick = 0.016;
-  const width = (t) => 0.082 + 0.03 * Math.abs(t - 0.45) ** 1.6 * (t > 0.45 ? 1.4 : 1); // waist near the boot
-  const curve = (t) => {
-    // Centerline (y, z) and its tangent angle.
-    const tip = Math.max(0, (t - 0.86) / 0.14);
-    const tail = Math.max(0, (0.05 - t) / 0.05);
-    return { y: t * length, z: 0.09 * tip ** 2 + 0.025 * tail ** 2 };
-  };
-  const pos = [];
-  const uv = [];
-  const index = [];
-  const groups = [];
-  // Faces: 0 top, 1 base, 2 left, 3 right. Each gets its own vertex rows.
-  const corner = (t, side, up) => {
-    const c = curve(t);
-    return [side * width(t) / 2, c.y, c.z + (up ? thick / 2 : -thick / 2)];
-  };
-  const faces = [
-    [(t) => corner(t, -1, true), (t) => corner(t, 1, true)],
-    [(t) => corner(t, 1, false), (t) => corner(t, -1, false)],
-    [(t) => corner(t, -1, false), (t) => corner(t, -1, true)],
-    [(t) => corner(t, 1, true), (t) => corner(t, 1, false)],
-  ];
-  faces.forEach(([a, b], f) => {
-    const base = pos.length / 3;
-    for (let i = 0; i <= N; i++) {
-      const t = i / N;
-      pos.push(...a(t), ...b(t));
-      uv.push(0, t, 1, t);
-    }
-    const start = index.length;
-    for (let i = 0; i < N; i++) {
-      const k = base + i * 2;
-      index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-    }
-    groups.push([start, index.length - start, f === 0 ? 0 : 1]);
-  });
-  // Caps at the tail and tip.
-  for (const t of [0, 1]) {
-    const base = pos.length / 3;
-    pos.push(...corner(t, -1, true), ...corner(t, 1, true), ...corner(t, 1, false), ...corner(t, -1, false));
-    uv.push(0, 0, 1, 0, 1, 1, 0, 1);
-    const start = index.length;
-    if (t === 0) index.push(base, base + 2, base + 1, base, base + 3, base + 2);
-    else index.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    groups.push([start, 6, 1]);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(index);
-  for (const [start, count, m] of groups) geo.addGroup(start, count, m);
-  geo.computeVertexNormals();
-  return { geometry: geo, curve, length };
-}
-
-function binding(y) {
-  const g = new THREE.Group();
-  const dark = mat(0x18191c, { roughness: 0.4, metalness: 0.3 });
-  const accent = mat(0x5d636b, { roughness: 0.35, metalness: 0.6 });
-  g.add(at(box(0.07, 0.085, 0.04, dark), 0, y + 0.17, 0.028)); // toe piece
-  g.add(at(box(0.05, 0.03, 0.03, accent), 0, y + 0.2, 0.05));
-  g.add(at(box(0.07, 0.11, 0.05, dark), 0, y - 0.16, 0.033)); // heel piece
-  g.add(at(box(0.05, 0.05, 0.03, accent), 0, y - 0.13, 0.065)); // heel lever
-  g.add(at(box(0.06, 0.24, 0.006, accent), 0, y, 0.011)); // track plate
-  return g;
-}
-
 function skiPole(length = 1.25) {
   const g = new THREE.Group();
   g.add(at(cyl(0.008, 0.006, length, 0x9aa3ad, { roughness: 0.3, metalness: 0.8 }, 8), 0, length / 2, 0));
@@ -299,26 +168,15 @@ function skiPole(length = 1.25) {
   return g;
 }
 
+// A pair of touring skis (a generated model) leaned against the wall, tails
+// out on the floor, with their poles beside them.
 function skis() {
   const g = new THREE.Group();
-  const { geometry, curve, length } = skiGeometry(1.8);
-  const top = new THREE.MeshStandardMaterial({ map: skiTopsheet(), roughness: 0.35 });
-  const base = mat(0x15171a, { roughness: 0.6 });
-  for (const dx of [-0.055, 0.055]) {
-    const ski = new THREE.Group();
-    const m = mesh(geometry, [top, base], { shadow: true });
-    ski.add(m);
-    const b = binding(0.44 * length);
-    b.position.z = curve(0.44).z;
-    ski.add(b);
-    ski.position.x = dx;
-    ski.rotation.z = dx * 0.25;
-    g.add(ski);
-  }
-  // Leaned back against the wall: tails out on the floor, tips at the wall.
-  g.rotation.x = -0.16;
-
-  for (const [dx, lean] of [[-0.16, 0.06], [-0.19, 0.02]]) {
+  const pair = prop('skis', 1.78, { back: true });
+  pair.rotation.x = -0.16;
+  pair.scale.x = 0.72; // the model's skis run wide
+  g.add(pair);
+  for (const [dx, lean] of [[-0.2, 0.06], [-0.23, 0.02]]) {
     const p = skiPole();
     p.position.set(dx, 0, 0.2);
     p.rotation.x = -0.12;
@@ -355,14 +213,14 @@ export function buildGear(scene) {
   boots.rotation.y = 0.3;
   gear.add(boots);
 
-  // Ice tools hung by their picks, leaning out, picks facing each other.
-  const left = iceTool(0xd9782b);
-  left.position.set(-0.36, 1.38, 0.03);
-  left.scale.x = -1;
+  // Ice tools hung on the wall, picks facing each other.
+  const left = prop('ice-tool', 0.52, { back: true });
+  left.position.set(-0.4, 1.38, 0.012);
   left.rotation.z = -0.1;
   gear.add(left);
-  const right = iceTool(0x8a8f98);
-  right.position.set(-1.12, 1.36, 0.03);
+  const right = prop('ice-tool', 0.52, { back: true });
+  right.position.set(-1.08, 1.36, 0.012);
+  right.scale.x = -1;
   right.rotation.z = 0.13;
   gear.add(right);
 
@@ -373,7 +231,7 @@ export function buildGear(scene) {
   gear.add(b);
 
   const s = skis();
-  s.position.set(0.28, 0, 0.32);
+  s.position.set(0.25, 0, 0.32);
   gear.add(s);
 
   return { gear, frame: south };

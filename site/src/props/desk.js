@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import * as surfaces from '../surfaces.js';
 import { model, wood } from '../assets.js';
-import { HALF, mat, mesh, box, rbox, cyl, rod, at, group } from '../util.js';
+import { HALF, mat, mesh, box, rbox, cyl, rod, at, group, canvasTexture } from '../util.js';
 import * as tex from '../textures.js';
+import { buildClutter } from './clutter.js';
 
 export const DESK = { w: 1.5, d: 0.72, top: 0.74, z: -HALF + 0.42 };
 
@@ -17,7 +18,7 @@ function finishes(reflections) {
   return {
     shell: mat(0x0d0d10, { roughness: 0.6 }),
     aluminum: mat(0x6f737a, { metalness: 0.9, roughness: 0.45, ...env }),
-    silver: mat(0xc3c6cc, { metalness: 0.85, roughness: 0.48, ...env }),
+    silver: mat(0x777a80, { metalness: 0.8, roughness: 0.55, envMap: reflections, envMapIntensity: 0.4 }),
     frame: mat(0x17171a, { metalness: 0.2, roughness: 0.7 }),
   };
 }
@@ -44,17 +45,44 @@ function monitor(w, h, map, standH, { shell, aluminum }) {
   return { group: g, screen, center: y };
 }
 
+// A laptop keyboard deck, drawn once: rows of dark keys with gaps.
+function keyDeck() {
+  return canvasTexture(512, 192, (g, w, h) => {
+    g.fillStyle = '#16171a';
+    g.fillRect(0, 0, w, h);
+    const rows = 6;
+    for (let r = 0; r < rows; r++) {
+      const keys = r === 0 ? 14 : r === rows - 1 ? 8 : 13;
+      const kh = h / rows;
+      let x = 4;
+      for (let k = 0; k < keys; k++) {
+        const kw = r === rows - 1 && k === 3 ? 170 : (w - 8) / keys - (r === rows - 1 ? 26 : 0);
+        g.fillStyle = '#2a2b30';
+        g.beginPath();
+        g.roundRect(x + 2, r * kh + 3, kw - 4, kh - 6, 3);
+        g.fill();
+        x += kw;
+      }
+    }
+  });
+}
+
 function laptop(map, open, { silver }) {
   const g = new THREE.Group();
-  g.add(at(rbox(0.32, 0.014, 0.22, 0.005, silver, {}, { shadow: true }), 0, 0.007, 0));
-  g.add(at(box(0.275, 0.001, 0.105, 0x1d1e22, { roughness: 0.6 }), 0, 0.0145, -0.035)); // keys
-  g.add(at(box(0.11, 0.001, 0.065, 0xaeb2b9, { roughness: 0.25, metalness: 0.6 }), 0, 0.0145, 0.065)); // trackpad
+  g.add(at(rbox(0.31, 0.011, 0.215, 0.004, silver, {}, { shadow: true }), 0, 0.0055, 0));
+  const keys = mesh(new THREE.PlaneGeometry(0.27, 0.1), mat(0xffffff, { map: keyDeck(), roughness: 0.65 }));
+  keys.rotation.x = -Math.PI / 2;
+  g.add(at(keys, 0, 0.0114, -0.038));
+  g.add(at(box(0.1, 0.0006, 0.062, 0x7d8086, { roughness: 0.3, metalness: 0.7 }), 0, 0.0113, 0.066)); // trackpad
+  const hinge = cyl(0.005, 0.005, 0.24, 0x1c1d21, { roughness: 0.5 }, 10);
+  hinge.rotation.z = Math.PI / 2;
+  g.add(at(hinge, 0, 0.0105, -0.105));
   const lid = new THREE.Group();
-  lid.position.set(0, 0.014, -0.108);
+  lid.position.set(0, 0.011, -0.105);
   lid.rotation.x = -(open - Math.PI / 2);
-  lid.add(at(rbox(0.32, 0.212, 0.006, 0.003, silver, {}, { shadow: true }), 0, 0.106, -0.003));
-  lid.add(at(box(0.31, 0.2, 0.001, 0x09090b), 0, 0.106, 0.0004)); // glass
-  lid.add(at(mesh(new THREE.PlaneGeometry(0.296, 0.185), screenMaterial(map)), 0, 0.108, 0.0012));
+  lid.add(at(rbox(0.31, 0.208, 0.0045, 0.002, silver, {}, { shadow: true }), 0, 0.104, -0.00225));
+  lid.add(at(box(0.302, 0.2, 0.0006, 0x09090b, { roughness: 0.25 }), 0, 0.104, 0.0003)); // glass
+  lid.add(at(mesh(new THREE.PlaneGeometry(0.29, 0.181), screenMaterial(map)), 0, 0.107, 0.0008));
   g.add(lid);
   return g;
 }
@@ -160,6 +188,10 @@ export function buildDesk(scene, { reflections } = {}) {
   main.group.position.set(0.08, DESK.top, -0.2);
   desk.add(main.group);
 
+  // Webcam perched on top.
+  main.group.add(at(rbox(0.085, 0.026, 0.03, 0.008, finish.shell), 0, main.center + 0.18 + 0.02, 0));
+  main.group.add(at(cyl(0.008, 0.008, 0.002, 0x05060a, { roughness: 0.05 }, 14).rotateX(Math.PI / 2), 0, main.center + 0.2, 0.0155));
+
   // Portrait monitor on the left, full of code.
   const side = monitor(0.34, 0.6, tex.codeScreen(), 0.1, finish);
   side.group.position.set(-0.46, DESK.top, -0.18);
@@ -197,12 +229,11 @@ export function buildDesk(scene, { reflections } = {}) {
   wheel.rotation.z = Math.PI / 2;
   desk.add(at(wheel, 0.42, DESK.top + 0.027, 0.098));
 
-  // The little white bust and the yellow Zero to One.
-  desk.add(at(cyl(0.035, 0.04, 0.06, 0xf2efe8), -0.14, DESK.top + 0.03, -0.26));
-  desk.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), mat(0xf2efe8)), -0.14, DESK.top + 0.095, -0.26));
+  // The yellow Zero to One.
   desk.add(at(rbox(0.14, 0.025, 0.21, 0.003, 0xf2b632, { roughness: 0.6 }, { shadow: true }), 0.62, DESK.top + 0.0125, 0.2));
   desk.add(at(box(0.132, 0.019, 0.004, 0xf4f0e4), 0.62, DESK.top + 0.0125, 0.304)); // its pages
-  desk.add(at(cyl(0.045, 0.045, 0.13, 0xdfe6e8, { roughness: 0.1, transparent: true, opacity: 0.4 }), 0.35, DESK.top + 0.065, -0.05)); // mason jar
+  desk.add(at(cyl(0.045, 0.045, 0.13, 0xdfe6e8, { roughness: 0.1, transparent: true, opacity: 0.4 }), 0.52, DESK.top + 0.065, -0.3)); // mason jar
+  buildClutter(desk, DESK.top, { computer: main.group });
 
   // Desk lamp, warm.
   const lampShade = cyl(0.07, 0.1, 0.13, 0xfff1d0, { emissive: 0xffc27a, emissiveIntensity: 0.8 }, 24);

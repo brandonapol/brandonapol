@@ -176,7 +176,7 @@ export function buildPosters(scene) {
   const north = wallFrame('north');
   scene.add(north);
   // Merge Cop, left of the window.
-  const poster = framed(tex.mergeCop(), 0.45, 0.63, 0x0b0b0e);
+  const poster = framed(photo('merge-cop'), 0.43, 0.64, 0x0b0b0e);
   poster.position.set(WINDOW.x0 - 0.7, 1.55, 0);
   poster.rotation.z = 0.015;
   north.add(poster);
