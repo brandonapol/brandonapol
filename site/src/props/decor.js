@@ -3,6 +3,7 @@ import { mat, mesh, box, cyl, rod, at, rng, canvasTexture } from '../util.js';
 import { wallFrame, WINDOW } from './room.js';
 import * as tex from '../textures.js';
 import { stations as copy } from '../content.js';
+import { photo } from '../assets.js';
 
 function framed(map, w, h, frameColor = 0x15120f) {
   const g = new THREE.Group();
@@ -37,39 +38,20 @@ export function buildCooler() {
   return g;
 }
 
-// Monstera leaves: heart-shaped outlines with edge slits and a few holes.
+// Monstera leaves: a photographed leaf on a card, cut out by its alpha. The
+// card folds a little along the midrib and droops toward the tip.
 function monsteraLeafGeometry() {
-  const shape = new THREE.Shape();
-  const L = 0.34;
-  const Wd = 0.24;
-  const pts = 28;
-  const side = (s) => {
-    const out = [];
-    for (let i = 0; i <= pts; i++) {
-      const t = i / pts;
-      let w = Wd * Math.sin(Math.PI * Math.min(1, t * 1.05)) ** 0.7 * (1 - 0.35 * t);
-      // Slits: dip toward the midrib at a few places.
-      const slit = [0.34, 0.52, 0.7].some((k) => Math.abs(t - k) < 0.012);
-      if (slit) w *= 0.45;
-      out.push(new THREE.Vector2(s * w, t * L - 0.04 * Math.sin(Math.PI * t)));
-    }
-    return out;
-  };
-  const right = side(1);
-  const left = side(-1).reverse();
-  shape.moveTo(0, 0);
-  // Heart notch at the base.
-  shape.lineTo(0.05, -0.04);
-  for (const p of right.slice(1)) shape.lineTo(p.x, p.y);
-  for (const p of left.slice(1)) shape.lineTo(p.x, p.y);
-  shape.lineTo(-0.05, -0.04);
-  shape.closePath();
-  for (const [x, y, r] of [[0.05, 0.12, 0.012], [-0.055, 0.15, 0.013], [0.045, 0.2, 0.01], [-0.04, 0.23, 0.009]]) {
-    const hole = new THREE.Path();
-    hole.absellipse(x, y, r, r * 2.2, 0, Math.PI * 2, false, 0.4 * Math.sign(x));
-    shape.holes.push(hole);
+  const size = 0.42;
+  const geo = new THREE.PlaneGeometry(size, size, 6, 6);
+  geo.translate(0, size / 2, 0);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) / (size / 2);
+    const y = p.getY(i) / size;
+    p.setZ(i, 0.05 * Math.abs(x) ** 1.5 - 0.07 * y * y);
   }
-  return new THREE.ShapeGeometry(shape, 6);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 export function buildMonstera() {
@@ -77,7 +59,7 @@ export function buildMonstera() {
   g.add(at(cyl(0.17, 0.13, 0.3, 0x4a73a8, { roughness: 0.5 }, 24, { shadow: true }), 0, 0.15, 0));
   g.add(at(cyl(0.155, 0.155, 0.02, 0x3a2a1c, {}, 24), 0, 0.29, 0));
   const leafGeo = monsteraLeafGeometry();
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f8f38, emissive: 0x0c2a0a, roughness: 0.5, side: THREE.DoubleSide });
+  const leafMat = new THREE.MeshStandardMaterial({ map: photo('monstera-leaf'), alphaTest: 0.5, roughness: 0.4, side: THREE.DoubleSide });
   const stemMat = mat(0x4e7a32, { roughness: 0.6 });
   const r = rng(9);
   const leaves = 11;
@@ -347,13 +329,13 @@ export function buildPosters(scene) {
   // Great Wave on the west wall, landscape on the south wall.
   const west = wallFrame('west');
   scene.add(west);
-  const wave = framed(tex.greatWave(), 0.6, 0.42, 0xeeeae0);
+  const wave = framed(photo('great-wave'), 0.6, 0.42, 0xeeeae0);
   wave.position.set(1.36, 1.5, 0);
   wave.rotation.z = -0.025;
   west.add(wave);
   const south = wallFrame('south');
   scene.add(south);
-  const land = framed(tex.landscape(), 0.3, 0.38, 0x2a1d12);
+  const land = framed(photo('landscape'), 0.3, 0.38, 0x2a1d12);
   land.position.set(-0.74, 1.74, 0);
   land.rotation.z = 0.02;
   south.add(land);

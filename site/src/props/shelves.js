@@ -1,18 +1,15 @@
 import * as THREE from 'three';
 import { mat, mesh, box, cyl, rod, at, rng } from '../util.js';
 import { wallFrame } from './room.js';
-import * as tex from '../textures.js';
-import { woodGrain, bookSpine } from '../surfaces.js';
+import { photo, wood, spine, SPINES } from '../assets.js';
 
-const WOOD = 0x2a1d16;
+const WOOD = 0x3b2a20;
 
 function shelfUnit(width, height, depth, shelfYs) {
   const g = new THREE.Group();
-  const { map, bumpMap } = woodGrain(5);
-  const m = mat(WOOD, { roughness: 0.7, map, bumpMap, bumpScale: 0.6 });
+  const m = wood(WOOD, { repeat: [1, 3], roughness: 0.7 });
   // Shelves run sideways, so their grain does too.
-  const across = (t) => Object.assign(t.clone(), { rotation: Math.PI / 2, center: new THREE.Vector2(0.5, 0.5) });
-  const shelfMat = mat(WOOD, { roughness: 0.7, map: across(map), bumpMap: across(bumpMap), bumpScale: 0.6 });
+  const shelfMat = wood(WOOD, { across: true, roughness: 0.7 });
   const t = 0.02;
   g.add(at(box(t, height, depth, m, {}, { shadow: true }), -width / 2 + t / 2, height / 2, depth / 2));
   g.add(at(box(t, height, depth, m, {}, { shadow: true }), width / 2 - t / 2, height / 2, depth / 2));
@@ -36,27 +33,35 @@ function books(slots, seed) {
       x += t + (r() < 0.08 ? 0.04 : 0.002);
     }
   }
-  // One instanced mesh per spine design, so neighbors don't match.
-  const VARIANTS = 4;
-  const palette = [0x7a1f1f, 0x1f3a5f, 0x2f4f2f, 0xd9c9a3, 0x5a3a22, 0x8a6d1f, 0x222222, 0xb5482e, 0x40507a, 0xe8e2d0];
+  // Photographed spines, dealt like cards so neighbors don't match. Each
+  // titled book appears once; the plain ones go around again as needed.
+  const all = SPINES.covers.map((_, i) => i);
+  const plain = all.filter((i) => !SPINES.titled.includes(i));
+  let deck = [];
+  let deals = 0;
   for (const b of items) {
-    b.variant = Math.floor(r() * VARIANTS);
-    b.color = palette[Math.floor(r() * palette.length)];
+    if (!deck.length) deck = shuffle(deals++ ? plain : all, r);
+    b.variant = deck.pop();
+    b.shade = 0.8 + r() * 0.2; // some have seen more sun than others
   }
   const g = new THREE.Group();
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const color = new THREE.Color();
-  for (let v = 0; v < VARIANTS; v++) {
+  const pages = mat(0xe9e2d0, { roughness: 0.9 });
+  for (const v of all) {
     const mine = items.filter((b) => b.variant === v);
     if (!mine.length) continue;
-    const im = new THREE.InstancedMesh(geometry, mat(0xffffff, { roughness: 0.8, map: bookSpine(v) }), mine.length);
+    const cover = mat(SPINES.covers[v], { roughness: 0.8 });
+    const front = mat(0xffffff, { roughness: 0.75, map: spine(v) });
+    // Box faces: +x, -x, +y, -y, +z (the spine), -z.
+    const im = new THREE.InstancedMesh(geometry, [cover, cover, pages, pages, front, cover], mine.length);
     mine.forEach((b, i) => {
       q.setFromEuler(new THREE.Euler(0, 0, b.lean));
       m4.compose(new THREE.Vector3(b.x, b.y, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
       im.setMatrixAt(i, m4);
-      im.setColorAt(i, color.setHex(b.color));
+      im.setColorAt(i, color.setScalar(b.shade));
     });
     im.receiveShadow = true;
     g.add(im);
@@ -64,9 +69,18 @@ function books(slots, seed) {
   return g;
 }
 
+function shuffle(list, r) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 function turntable() {
   const g = new THREE.Group();
-  g.add(at(box(0.42, 0.08, 0.32, 0x6b4a2e, { roughness: 0.5 }), 0, 0.04, 0));
+  g.add(at(box(0.42, 0.08, 0.32, wood(0x8a5a34, { across: true, roughness: 0.5 })), 0, 0.04, 0));
   g.add(at(box(0.42, 0.006, 0.32, 0x1a1a1e, { roughness: 0.3 }), 0, 0.083, 0));
   const platter = new THREE.Group();
   platter.position.set(-0.04, 0.09, 0);
@@ -111,7 +125,9 @@ export function buildShelves(scene) {
   );
   out.books.push(tall.children.at(-1));
   // A modest number of books: the rest of the shelf is music.
-  const sleeves = box(0.62, 0.32, 0.28, mat(0xffffff, { map: tex.recordSleeves(), roughness: 0.8 }));
+  const cardboard = mat(0x2a2622, { roughness: 0.9 });
+  const spines = mat(0xffffff, { map: photo('records'), roughness: 0.8 });
+  const sleeves = mesh(new THREE.BoxGeometry(0.62, 0.32, 0.28), [cardboard, cardboard, cardboard, cardboard, spines, cardboard]);
   tall.add(at(sleeves, -0.05, 0.04 + 0.16, 0.15));
   const tt = turntable();
   tt.group.position.set(-0.15, 0.8, 0.16);
@@ -119,7 +135,7 @@ export function buildShelves(scene) {
   out.records = { objects: [sleeves, tt.group], platter: tt.platter, arm: tt.pivot };
 
   // Starry Night print leaning on top.
-  const starry = mesh(new THREE.PlaneGeometry(0.5, 0.39), mat(0xffffff, { map: tex.starryNight(), roughness: 0.8 }));
+  const starry = mesh(new THREE.PlaneGeometry(0.5, 0.39), mat(0xffffff, { map: photo('starry-night'), roughness: 0.6 }));
   const starryFrame = box(0.54, 0.43, 0.02, 0x15120f);
   const lean = new THREE.Group();
   lean.add(starryFrame, at(starry, 0, 0, 0.011));
@@ -151,7 +167,7 @@ export function buildShelves(scene) {
   const globe = new THREE.Group();
   globe.add(cyl(0.05, 0.06, 0.02, 0x3a2a1a));
   globe.add(rod([0, 0.01, 0], [0, 0.12, 0], 0.006, 0x8a6d3a, { metalness: 0.6 }));
-  globe.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 16), mat(0x6f8fa8, { roughness: 0.5 })), 0, 0.2, 0));
+  globe.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 16), mat(0xffffff, { map: photo('globe'), roughness: 0.45 })), 0, 0.2, 0));
   globe.position.set(0.18, 0.37, 0.14);
   small.add(globe);
   // Hats, because the real shelf has them.

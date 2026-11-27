@@ -7,12 +7,12 @@ const PRESETS = {
   night: {
     hemiSky: 0x8a7cff, hemiGround: 0x2a1a10, hemi: 0.45,
     key: 0x9b5cff, keyIntensity: 0.6,
-    led: 5.5, fill: 1.2, view: 0x1a2040, ledStrip: 0xa35cff, exposure: 1.0,
+    led: 5.5, fill: 1.2, ledStrip: 0xa35cff, exposure: 1.0,
   },
   day: {
     hemiSky: 0xdfe8ff, hemiGround: 0x6a4a30, hemi: 1.1,
     key: 0xfff0d8, keyIntensity: 4.6,
-    led: 0.4, fill: 0.5, view: 0xffffff, ledStrip: 0x6a4a8a, exposure: 1.05,
+    led: 0.4, fill: 0.5, ledStrip: 0x6a4a8a, exposure: 1.05,
   },
 };
 
@@ -72,7 +72,8 @@ export class Lighting {
     this.key.intensity = f(n.keyIntensity, d.keyIntensity);
     this.led.intensity = f(n.led, d.led);
     this.fill.intensity = f(n.fill, d.fill);
-    this.windowView.color.copy(c(n.view, d.view));
+    this.windowView.day.opacity = t;
+    this.windowView.day.visible = t > 0;
     this.ledStrip.color.copy(c(n.ledStrip, d.ledStrip));
     this.renderer.toneMappingExposure = f(n.exposure, d.exposure);
     this.renderer.shadowMap.needsUpdate = true;

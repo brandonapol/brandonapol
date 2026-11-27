@@ -16,6 +16,8 @@ import { buildGear, pack } from './props/gear.js';
 import { buildCooler, buildFloorLamp, buildMonstera, buildGuitar, buildPracticePad, buildPosters, buildLightSwitch } from './props/decor.js';
 import { buildLavaLamp } from './props/lavalamp.js';
 import { buildTopoMap } from './props/topo.js';
+import { pending as assets } from './assets.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const canvas = document.querySelector('#scene');
 const loading = new Loading(document.querySelector('#loading'));
@@ -56,7 +58,12 @@ const controls = new LookControls(camera, canvas, { center: [0, 1.55, 0.3], yaw:
 // --- Build the room.
 
 const room = buildRoom(scene);
-const desk = buildDesk(scene);
+// A soft studio environment, used only for reflections on polished metal.
+const pmrem = new THREE.PMREMGenerator(renderer);
+const reflections = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+pmrem.dispose();
+
+const desk = buildDesk(scene, { reflections });
 const shelves = buildShelves(scene);
 const gear = buildGear(scene);
 const posters = buildPosters(scene);
@@ -251,6 +258,9 @@ renderSound();
 
 topo.ready.then(() => (renderer.shadowMap.needsUpdate = true));
 loading.track(topo.ready);
+for (const load of assets) loading.track(load.catch((err) => console.warn('asset:', err)));
+// Shadows are static: redraw them once everything that casts one has arrived.
+Promise.allSettled(assets).then(() => (renderer.shadowMap.needsUpdate = true));
 for (const load of posters.loads) loading.track(load.catch((err) => console.warn('photo:', err)));
 let firstFrame;
 loading.track(new Promise((resolve) => (firstFrame = resolve)));

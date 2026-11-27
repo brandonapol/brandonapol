@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as surfaces from '../surfaces.js';
+import { model } from '../assets.js';
 import { HALF, mat, mesh, box, cyl, rod, at, group } from '../util.js';
 import * as tex from '../textures.js';
 
@@ -37,7 +37,7 @@ function laptop(map, open = 1.85) {
   return g;
 }
 
-export function buildDesk(scene) {
+export function buildDesk(scene, { reflections } = {}) {
   const desk = new THREE.Group();
   desk.position.set(0, 0, DESK.z);
   scene.add(desk);
@@ -112,7 +112,7 @@ export function buildDesk(scene) {
   scene.add(glow);
 
   buildRingLight(scene);
-  buildChair(scene);
+  buildChair(scene, reflections);
 
   return { computer: main.group, keyboard, lampShade, lampLight, glow, screenCenterY: DESK.top + main.center };
 }
@@ -129,31 +129,29 @@ function buildRingLight(scene) {
   scene.add(g);
 }
 
-function buildChair(scene) {
+// The chair is a generated model (image-to-3D from a reference photo), about
+// 1.9 units tall and centered on its origin. `reflections` is an environment
+// map for its chrome, which would otherwise render black.
+const CHAIR_HEIGHT = 1.18;
+
+function buildChair(scene, reflections) {
   const g = new THREE.Group();
   // Swiveled out toward the room, off to the right, so it doesn't hide the screens.
   g.position.set(0.78, 0, -0.78);
-  g.rotation.y = Math.PI / 2 + 0.35;
-  g.scale.setScalar(0.92);
-  const leather = mat(0x2e2e36, { roughness: 0.45, metalness: 0.1, ...surfaces.leather(), bumpScale: 0.08 });
-  const chrome = mat(0xb9bcc2, { metalness: 0.9, roughness: 0.25 });
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    g.add(rod([0, 0.08, 0], [Math.cos(a) * 0.32, 0.05, Math.sin(a) * 0.32], 0.015, chrome));
-    g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), mat(0x111111)), Math.cos(a) * 0.32, 0.03, Math.sin(a) * 0.32));
-  }
-  g.add(rod([0, 0.08, 0], [0, 0.45, 0], 0.025, chrome));
-  g.add(at(box(0.5, 0.09, 0.5, leather, {}, { shadow: true }), 0, 0.5, 0));
-  const back = box(0.48, 0.72, 0.08, leather, {}, { shadow: true });
-  back.position.set(0, 0.95, 0.24);
-  back.rotation.x = -0.12;
-  g.add(back);
-  for (let i = 0; i < 5; i++) g.add(at(box(0.49, 0.008, 0.085, 0x0c0c10), 0, 0.68 + i * 0.13, 0.24 + i * 0.016)); // stitching
-  for (const s of [-1, 1]) {
-    g.add(rod([s * 0.26, 0.5, 0.15], [s * 0.26, 0.68, 0.05], 0.012, chrome));
-    g.add(at(box(0.05, 0.03, 0.3, leather), s * 0.26, 0.69, -0.02));
-  }
+  g.rotation.y = -Math.PI / 2 + 0.35;
   scene.add(g);
+  model('chair').then((chair) => {
+    const box = new THREE.Box3().setFromObject(chair);
+    const scale = CHAIR_HEIGHT / (box.max.y - box.min.y);
+    chair.scale.setScalar(scale);
+    chair.position.y = -box.min.y * scale;
+    chair.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material.envMap = reflections;
+      o.material.envMapIntensity = 0.7;
+    });
+    g.add(chair);
+  }).catch((err) => console.warn('chair:', err));
 }
 
 export { group };

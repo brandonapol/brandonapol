@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ROOM, HALF, mat, mesh, box, at, group } from '../util.js';
 import * as tex from '../textures.js';
-import { drywall, floorPlanks, rugPile } from '../surfaces.js';
+import { drywall, rugPile } from '../surfaces.js';
+import { photo, wood } from '../assets.js';
 
 // Wall-local frames. In each, +x runs along the wall (as seen from inside),
 // +y is up and +z points into the room.
@@ -78,8 +79,9 @@ function wallMesh(name, material) {
 export function buildRoom(scene) {
   const out = {};
 
-  const planks = floorPlanks();
-  const floor = mesh(new THREE.PlaneGeometry(ROOM.w + 2, ROOM.d), mat(0xffffff, { ...planks, roughness: 1, bumpScale: 0.8 }));
+  // Oak strip flooring from a photo, mirrored when it tiles so no seams show.
+  const planks = photo('floor', { repeat: [(ROOM.w + 2) / 1.4, ROOM.d / 1.4], mirror: true });
+  const floor = mesh(new THREE.PlaneGeometry(ROOM.w + 2, ROOM.d), mat(0xffffff, { map: planks, bumpMap: planks, bumpScale: 0.5, roughness: 0.5 }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.x = 1; // extends under the doorway into the hall
   scene.add(floor);
@@ -108,7 +110,7 @@ export function buildRoom(scene) {
   buildCloset(scene);
 
   // Rug in the middle of the floor.
-  const rug = mesh(new THREE.PlaneGeometry(1.5, 2.1), mat(0xffffff, { map: tex.rug(), ...rugPile(), bumpScale: 0.6, roughness: 1 }));
+  const rug = mesh(new THREE.PlaneGeometry(1.5, 2.1), mat(0xffffff, { map: photo('rug'), ...rugPile(), bumpScale: 0.6, roughness: 1 }));
   rug.rotation.x = -Math.PI / 2;
   rug.rotation.z = Math.PI / 2;
   rug.position.set(-0.1, 0.004, 0.35);
@@ -152,8 +154,12 @@ function buildWindow(scene) {
   scene.add(frame);
 
   // What's outside, set back from the wall so it parallaxes a little.
-  const view = new THREE.MeshBasicMaterial({ map: tex.outdoors(), color: 0x1a2040 });
-  frame.add(at(mesh(new THREE.PlaneGeometry(w * 2.2, h * 2), view), 0, (o.y0 + o.y1) / 2, -1.2));
+  // Two photos of the same yard: the day one fades in over the night one.
+  const night = new THREE.MeshBasicMaterial({ map: photo('outdoors-night') });
+  const day = new THREE.MeshBasicMaterial({ map: photo('outdoors-day'), transparent: true, opacity: 0 });
+  const view = new THREE.PlaneGeometry(w * 2.2, h * 2);
+  frame.add(at(mesh(view, night), 0, (o.y0 + o.y1) / 2, -1.2));
+  frame.add(at(mesh(view, day), 0, (o.y0 + o.y1) / 2, -1.19));
 
   const white = mat(0xf1eee8, { roughness: 0.5 });
   frame.add(at(box(w, 0.04, 0.04, white, {}, { shadow: true }), 0, (o.y0 + o.y1) / 2, -0.06)); // meeting rail
@@ -167,7 +173,7 @@ function buildWindow(scene) {
   // A few bottles on the sill.
   frame.add(at(box(0.07, 0.2, 0.07, 0x6b3a12, { roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 }), 0.42, o.y0 + 0.1, -0.05));
   frame.add(at(box(0.08, 0.18, 0.08, 0xdfe7ea, { roughness: 0.1, transparent: true, opacity: 0.45 }), 0.6, o.y0 + 0.09, -0.05));
-  return { view };
+  return { view: { day, night } };
 }
 
 function buildHall(scene) {
@@ -187,7 +193,7 @@ function buildHall(scene) {
   scene.add(runner);
 
   // The door, swung open into the hall.
-  const door = box(o.x1 - o.x0 - 0.02, 2.0, 0.04, 0x9a5f2e, { roughness: 0.6 });
+  const door = box(o.x1 - o.x0 - 0.02, 2.0, 0.04, wood(0xb87a44, { repeat: [1, 2] }));
   door.position.set(HALF + (o.x1 - o.x0) / 2, 1.0, o.x1 - 0.02);
   scene.add(door);
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 8), mat(0xc9a44a, { metalness: 0.8, roughness: 0.3 }));
@@ -210,7 +216,7 @@ function buildCloset(scene) {
   scene.add(box3);
 
   // Sliding doors, closed: the back panel on the left, the front one on the right.
-  const door = mat(0xa8682f, { roughness: 0.55 });
+  const door = wood(0xc4854a, { repeat: [1, 2], roughness: 0.55 });
   const pull = mat(0x3a2414);
   const half = w / 2;
   scene.add(at(box(0.03, o.y1 - 0.02, half + 0.03, door), HALF - 0.02, o.y1 / 2, o.x0 + half / 2));
