@@ -137,6 +137,15 @@ export function leather() {
   });
 }
 
+// Rotomolded plastic, like a hard cooler: a fine, even orange-peel grain.
+export function rotomold() {
+  return cached('rotomold', () => {
+    const S = 256;
+    const v = periodicNoise(S, S, 81, [[96, 96, 1], [48, 48, 0.5], [6, 6, 0.25]]);
+    return { bumpMap: toTexture(grayCanvas(S, S, v), { color: false, repeat: [5, 5] }) };
+  });
+}
+
 // Woven nylon for packs: a tight crosshatch with some slub.
 export function weave() {
   return cached('weave', () => {

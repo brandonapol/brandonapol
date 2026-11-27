@@ -39,10 +39,10 @@ export const CLOSET = OPENINGS.east[0];
 // Stained wood trim. Grain runs up the legs and along the heads.
 const trim = {
   get up() {
-    return (this._up ??= wood(TRIM, { repeat: [1, 3], roughness: 0.5 }));
+    return (this._up ??= wood(TRIM, { repeat: [1, 3], roughness: 0.75 }));
   },
   get along() {
-    return (this._along ??= wood(TRIM, { across: true, repeat: [3, 1], roughness: 0.5 }));
+    return (this._along ??= wood(TRIM, { across: true, repeat: [3, 1], roughness: 0.75 }));
   },
 };
 
@@ -135,8 +135,15 @@ export function buildRoom(scene) {
   const out = {};
 
   // Oak strip flooring from a photo, mirrored when it tiles so no seams show.
-  const planks = photo('floor', { repeat: [(ROOM.w + 2) / 1.4, ROOM.d / 1.4], mirror: true });
-  const floor = mesh(new THREE.PlaneGeometry(ROOM.w + 2, ROOM.d), mat(0xffffff, { map: planks, bumpMap: planks, bumpScale: 0.5, roughness: 0.5 }));
+  // A second map traced from the same photo carries the relief: red is
+  // height (boards at slightly different levels, grooves between them),
+  // green is roughness (a satin finish that varies board to board).
+  const tile = { repeat: [(ROOM.w + 2) / 1.4, ROOM.d / 1.4], mirror: true };
+  const relief = photo('floor-detail', { ...tile, data: true });
+  const floor = mesh(
+    new THREE.PlaneGeometry(ROOM.w + 2, ROOM.d),
+    mat(0xffffff, { map: photo('floor', tile), bumpMap: relief, bumpScale: 2.2, roughnessMap: relief, roughness: 1 }),
+  );
   floor.rotation.x = -Math.PI / 2;
   floor.position.x = 1; // extends under the doorway into the hall
   scene.add(floor);
@@ -158,7 +165,7 @@ export function buildRoom(scene) {
   scene.add(ceiling);
 
   // Baseboard heater along the desk wall, like the real one.
-  scene.add(at(box(ROOM.w - 0.1, 0.18, 0.07, 0xd9d4cc, { roughness: 0.5 }), 0, 0.09, -HALF + 0.035));
+  scene.add(at(box(ROOM.w - 0.1, 0.18, 0.07, 0xd9d4cc, { roughness: 0.65, metalness: 0.2 }), 0, 0.09, -HALF + 0.035));
 
   // Baseboards everywhere but the heater wall, broken at the openings.
   const gap = 0.075;
@@ -229,7 +236,7 @@ function buildWindow(scene) {
   frame.add(at(mesh(view, day), 0, (o.y0 + o.y1) / 2, -1.19));
 
   // Double-hung sashes, set back in the jamb.
-  const white = mat(0xf1eee8, { roughness: 0.5 });
+  const white = mat(0xf1eee8, { roughness: 0.65 });
   const cy = (o.y0 + o.y1) / 2;
   const cast = { shadow: true };
   const S = 0.04; // sash rail width
@@ -290,7 +297,7 @@ function buildHall(scene) {
 
   // The door, swung open into the hall.
   const dw = o.x1 - o.x0 - 0.03;
-  const door = panelDoor(dw, 2.0, 0.04, wood(0xb87a44, { repeat: [1, 2] }), {
+  const door = panelDoor(dw, 2.0, 0.04, wood(0xb87a44, { repeat: [1, 2], roughness: 0.8 }), {
     mullion: 0.09,
     rails: [[0, 0.22], [0.84, 0.99], [1.56, 1.67], [1.89, 2.0]],
   });
@@ -319,7 +326,7 @@ function buildCloset(scene) {
   scene.add(box3);
 
   // Sliding doors, closed: the back panel on the left, the front one on the right.
-  const door = wood(0xc4854a, { repeat: [1, 2], roughness: 0.55 });
+  const door = wood(0xc4854a, { repeat: [1, 2], roughness: 0.8 });
   const pull = mat(0x3a2414);
   const half = w / 2;
   const dh = o.y1 - 0.03;

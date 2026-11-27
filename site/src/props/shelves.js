@@ -7,9 +7,9 @@ const WOOD = 0x3b2a20;
 
 function shelfUnit(width, height, depth, shelfYs) {
   const g = new THREE.Group();
-  const m = wood(WOOD, { repeat: [1, 3], roughness: 0.7 });
+  const m = wood(WOOD, { repeat: [1, 3], roughness: 0.85 });
   // Shelves run sideways, so their grain does too.
-  const shelfMat = wood(WOOD, { across: true, roughness: 0.7 });
+  const shelfMat = wood(WOOD, { across: true, roughness: 0.85 });
   const t = 0.02;
   g.add(at(box(t, height, depth, m, {}, { shadow: true }), -width / 2 + t / 2, height / 2, depth / 2));
   g.add(at(box(t, height, depth, m, {}, { shadow: true }), width / 2 - t / 2, height / 2, depth / 2));
@@ -54,7 +54,7 @@ function books(slots, seed) {
     const mine = items.filter((b) => b.variant === v);
     if (!mine.length) continue;
     const cover = mat(SPINES.covers[v], { roughness: 0.8 });
-    const front = mat(0xffffff, { roughness: 0.75, map: spine(v) });
+    const front = mat(0xffffff, { roughness: 0.85, map: spine(v) });
     // Box faces: +x, -x, +y, -y, +z (the spine), -z.
     const im = new THREE.InstancedMesh(geometry, [cover, cover, pages, pages, front, cover], mine.length);
     mine.forEach((b, i) => {
@@ -80,7 +80,7 @@ function shuffle(list, r) {
 
 function turntable() {
   const g = new THREE.Group();
-  g.add(at(box(0.42, 0.08, 0.32, wood(0x8a5a34, { across: true, roughness: 0.5 })), 0, 0.04, 0));
+  g.add(at(box(0.42, 0.08, 0.32, wood(0x8a5a34, { across: true, roughness: 0.7 })), 0, 0.04, 0));
   g.add(at(box(0.42, 0.006, 0.32, 0x1a1a1e, { roughness: 0.3 }), 0, 0.083, 0));
   const platter = new THREE.Group();
   platter.position.set(-0.04, 0.09, 0);
@@ -167,7 +167,7 @@ export function buildShelves(scene) {
   const globe = new THREE.Group();
   globe.add(cyl(0.05, 0.06, 0.02, 0x3a2a1a));
   globe.add(rod([0, 0.01, 0], [0, 0.12, 0], 0.006, 0x8a6d3a, { metalness: 0.6 }));
-  globe.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 16), mat(0xffffff, { map: photo('globe'), roughness: 0.45 })), 0, 0.2, 0));
+  globe.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 16), mat(0xffffff, { map: photo('globe'), roughness: 0.6 })), 0, 0.2, 0));
   globe.position.set(0.18, 0.37, 0.14);
   small.add(globe);
   // Hats, because the real shelf has them.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { mat, mesh, box, cyl, rod, at, rng, canvasTexture } from '../util.js';
+import { mat, mesh, box, rbox, cyl, rod, at, rng, canvasTexture } from '../util.js';
+import { rotomold } from '../surfaces.js';
 import { wallFrame, WINDOW } from './room.js';
 import * as tex from '../textures.js';
 import { stations as copy } from '../content.js';
@@ -12,29 +13,72 @@ function framed(map, w, h, frameColor = 0x15120f) {
   return g;
 }
 
+// A rotomolded hard cooler: thick rounded walls with an orange-peel grain,
+// a lid with a recessed top and a rubber gasket line, rubber T-latches,
+// rope handles with grips, molded tie-down slots and non-slip feet.
 export function buildCooler() {
   const g = new THREE.Group();
-  const shell = mat(0xe6dfcf, { roughness: 0.55 });
   const L = 0.66;
   const W = 0.42;
   const H = 0.4;
-  const body = box(L, H - 0.06, W, shell, {}, { shadow: true });
-  body.position.y = (H - 0.06) / 2 + 0.01;
-  g.add(body);
-  g.add(at(box(L + 0.01, 0.06, W + 0.01, shell), 0, H - 0.02, 0)); // lid
-  g.add(at(box(L - 0.1, 0.004, W - 0.1, 0xd8d0be), 0, H + 0.012, 0)); // lid recess
-  g.add(at(box(L - 0.04, 0.02, W - 0.02, 0x2a2a2a), 0, 0.01, 0)); // feet
-  // Rubber T-latches and rope handles.
-  const rubber = mat(0x1c1c1e, { roughness: 0.8 });
-  for (const x of [-0.18, 0.18]) g.add(at(box(0.05, 0.08, 0.015, rubber), x, H - 0.07, W / 2 + 0.008));
-  const rope = mat(0x2d3e5c, { roughness: 0.9 });
-  for (const x of [-1, 1]) {
-    const handle = mesh(new THREE.TorusGeometry(0.06, 0.009, 6, 16, Math.PI), rope);
-    handle.position.set((x * (L + 0.02)) / 2, H - 0.09, 0);
-    handle.rotation.set(Math.PI, x * Math.PI / 2, 0);
-    g.add(handle);
+  const plastic = { roughness: 0.82, ...rotomold(), bumpScale: 0.35 };
+  const shell = mat(0xe6dfcf, plastic);
+  const recess = mat(0xd3cbb9, plastic);
+  const rubber = mat(0x161618, { roughness: 0.9 });
+  const cast = { shadow: true };
+
+  const bodyH = H - 0.1;
+  g.add(at(rbox(L, bodyH, W, 0.035, shell, {}, cast), 0, 0.02 + bodyH / 2, 0));
+  g.add(at(rbox(L - 0.03, 0.02, W - 0.03, 0.008, rubber), 0, 0.02 + bodyH + 0.004, 0)); // gasket
+  const lidH = 0.075;
+  const lidY = 0.02 + bodyH + 0.008 + lidH / 2;
+  g.add(at(rbox(L + 0.012, lidH, W + 0.012, 0.03, shell, {}, cast), 0, lidY, 0));
+  g.add(at(rbox(L - 0.13, 0.008, W - 0.13, 0.003, recess), 0, lidY + lidH / 2 - 0.002, 0)); // recessed top
+  // Molded ridges across the recess.
+  for (const x of [-0.14, 0, 0.14]) g.add(at(rbox(0.012, 0.006, W - 0.17, 0.0025, shell), x, lidY + lidH / 2 + 0.003, 0));
+
+  // Non-slip feet at the corners.
+  for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(at(rbox(0.1, 0.022, 0.06, 0.008, rubber), x * (L / 2 - 0.08), 0.011, z * (W / 2 - 0.055)));
+
+  // T-latches: a rubber strap from the lid down to a keeper on the body.
+  for (const x of [-0.18, 0.18]) {
+    const z = W / 2 + 0.008;
+    g.add(at(rbox(0.045, 0.1, 0.012, 0.005, rubber), x, lidY - 0.05, z));
+    g.add(at(rbox(0.07, 0.022, 0.02, 0.008, rubber), x, lidY - 0.1, z + 0.002)); // the T
+    g.add(at(rbox(0.085, 0.03, 0.012, 0.005, recess), x, lidY - 0.118, z - 0.004)); // keeper
   }
-  g.add(at(box(0.16, 0.05, 0.003, 0x9a9384), 0, H - 0.17, W / 2 + 0.002)); // plain badge
+  // Hinge knuckles along the back.
+  for (const x of [-0.2, 0.2]) {
+    const pin = cyl(0.012, 0.012, 0.11, shell, {}, 12);
+    pin.rotation.z = Math.PI / 2;
+    g.add(at(pin, x, lidY - lidH / 2 - 0.002, -W / 2 - 0.004));
+  }
+
+  // Ends: a molded grip recess with tie-down slots, and a rope handle.
+  const rope = mat(0x2d3e5c, { roughness: 0.95 });
+  for (const s of [-1, 1]) {
+    const x = s * (L / 2);
+    g.add(at(rbox(0.012, 0.05, W - 0.16, 0.005, recess), x - s * 0.002, 0.02 + bodyH - 0.045, 0)); // grip recess
+    for (const z of [-1, 1]) g.add(at(box(0.016, 0.035, 0.014, rubber), x + s * 0.004, lidY - 0.005, z * (W / 2 - 0.05))); // tie-down slots
+    const loop = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x + s * 0.004, 0.02 + bodyH - 0.03, -0.1),
+      new THREE.Vector3(x + s * 0.03, 0.02 + bodyH - 0.1, -0.085),
+      new THREE.Vector3(x + s * 0.04, 0.02 + bodyH - 0.16, -0.05),
+      new THREE.Vector3(x + s * 0.04, 0.02 + bodyH - 0.16, 0.05),
+      new THREE.Vector3(x + s * 0.03, 0.02 + bodyH - 0.1, 0.085),
+      new THREE.Vector3(x + s * 0.004, 0.02 + bodyH - 0.03, 0.1),
+    ]);
+    g.add(mesh(new THREE.TubeGeometry(loop, 32, 0.007, 8), rope, cast));
+    const grip = cyl(0.016, 0.016, 0.105, rubber, {}, 14);
+    grip.rotation.x = Math.PI / 2;
+    g.add(at(grip, x + s * 0.04, 0.02 + bodyH - 0.16, 0));
+  }
+  // Drain plug low on one end.
+  const plug = cyl(0.022, 0.022, 0.014, rubber, {}, 16);
+  plug.rotation.z = Math.PI / 2;
+  g.add(at(plug, L / 2 + 0.005, 0.07, 0.1));
+
+  g.add(at(rbox(0.15, 0.04, 0.004, 0.0018, 0x8f8a7c, { roughness: 0.5, metalness: 0.3 }), 0, 0.02 + bodyH - 0.12, W / 2 + 0.002)); // plain badge
   return g;
 }
 

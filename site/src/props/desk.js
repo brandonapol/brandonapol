@@ -15,10 +15,10 @@ function screenMaterial(map) {
 function finishes(reflections) {
   const env = { envMap: reflections, envMapIntensity: 0.6 };
   return {
-    shell: mat(0x0d0d10, { roughness: 0.42 }),
-    aluminum: mat(0x6f737a, { metalness: 0.9, roughness: 0.32, ...env }),
-    silver: mat(0xc3c6cc, { metalness: 0.85, roughness: 0.3, ...env }),
-    frame: mat(0x17171a, { metalness: 0.4, roughness: 0.5, ...env }),
+    shell: mat(0x0d0d10, { roughness: 0.6 }),
+    aluminum: mat(0x6f737a, { metalness: 0.9, roughness: 0.45, ...env }),
+    silver: mat(0xc3c6cc, { metalness: 0.85, roughness: 0.48, ...env }),
+    frame: mat(0x17171a, { metalness: 0.2, roughness: 0.7 }),
   };
 }
 
@@ -127,7 +127,7 @@ function buildKeyboard() {
 // A standing desk: a dark top on two telescoping legs with long feet, and
 // the height controller under the front edge.
 function buildFrame(desk, { frame }) {
-  const top = rbox(DESK.w, 0.03, DESK.d, 0.008, wood(0x1c1a19, { across: true, repeat: [2, 1], roughness: 0.48, bumpScale: 0.15 }), {}, { shadow: true });
+  const top = rbox(DESK.w, 0.03, DESK.d, 0.008, wood(0x1c1a19, { across: true, repeat: [2, 1], roughness: 0.8, bumpScale: 0.15 }), {}, { shadow: true });
   desk.add(at(top, 0, DESK.top - 0.015, 0));
   const under = DESK.top - 0.03;
   for (const x of [-0.6, 0.6]) {
@@ -189,7 +189,7 @@ export function buildDesk(scene, { reflections } = {}) {
   desk.add(keyboard);
 
   desk.add(at(rbox(0.24, 0.003, 0.2, 0.0014, 0x1e1e22, { roughness: 0.9 }), 0.42, DESK.top + 0.0015, 0.12)); // mouse pad
-  const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.035, 24, 12), mat(0x1a1a1e, { roughness: 0.35 }));
+  const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.035, 24, 12), mat(0x1a1a1e, { roughness: 0.55 }));
   mouse.scale.set(0.9, 0.5, 1.5);
   mouse.castShadow = true;
   desk.add(at(mouse, 0.42, DESK.top + 0.012, 0.12));
@@ -252,8 +252,11 @@ function buildChair(scene, reflections) {
     chair.position.y = -box.min.y * scale;
     chair.traverse((o) => {
       if (!o.isMesh) return;
+      // Leather is a soft sheen; only the chrome mirrors the room.
+      const chrome = o.material.metalness > 0.5;
       o.material.envMap = reflections;
-      o.material.envMapIntensity = 0.7;
+      o.material.envMapIntensity = chrome ? 0.8 : 0.25;
+      if (!chrome) o.material.roughness = 0.62;
     });
     g.add(chair);
   }).catch((err) => console.warn('chair:', err));

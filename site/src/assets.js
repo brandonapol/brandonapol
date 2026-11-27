@@ -27,11 +27,12 @@ function source(name) {
   return sources.get(name);
 }
 
-export function photo(name, { repeat, offset, rotation = 0, mirror = false, wrap = false } = {}) {
+// `data` marks a texture as numbers (heights, roughness) rather than color.
+export function photo(name, { repeat, offset, rotation = 0, mirror = false, wrap = false, data = false } = {}) {
   const entry = source(name);
   const t = new THREE.Texture();
   t.source = entry.source;
-  t.colorSpace = THREE.SRGBColorSpace;
+  t.colorSpace = data ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   t.anisotropy = 8;
   if (mirror) t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
   else if (wrap || repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -66,7 +67,8 @@ export function model(name) {
 // The grain runs along v; `across` turns it to run along u.
 export function wood(color, { repeat = [1, 1], across = false, ...opts } = {}) {
   const map = photo('wood', { repeat, mirror: true, rotation: across ? Math.PI / 2 : 0 });
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.6, map, bumpMap: map, bumpScale: 0.35, ...opts });
+  // The grain doubles as a roughness map: the pores are duller than the figure.
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.75, map, bumpMap: map, roughnessMap: map, bumpScale: 0.35, ...opts });
 }
 
 // Book spines come twelve to a sheet, in equal columns.
